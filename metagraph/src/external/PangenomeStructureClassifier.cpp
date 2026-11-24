@@ -66,7 +66,9 @@ void PangenomeStructureClassifier::integrate_frequencies_for_combination(
 
 PangenomeStructureClassifier::StructureCollector& PangenomeStructureClassifier::loop_for_increasing_pangenome_size(StructureCollector& collector, std::vector<std::vector<int>>& combinations) const {
     // Outermost loop: Loop through each loop-iteration
+    #pragma omp parallel for schedule(dynamic)
     for (int loop = 0; loop < m_loops; loop++) {
+        
 
         int first_entry_id{0};
         // Get the first combination with 2 entries (only one is meaningless)
@@ -74,12 +76,12 @@ PangenomeStructureClassifier::StructureCollector& PangenomeStructureClassifier::
         std::vector<int> growing_combinations{};
         growing_combinations.push_back(cur_combinations[first_entry_id]);
 
-        #pragma omp parallel
+        //#pragma omp parallel
         {
-            #pragma omp for schedule(static, 3)
+            //#pragma omp for schedule(static, 3)
             for (int idx = 1; idx < static_cast<int>(cur_combinations.size()); idx++) {
                     // Innermost loop: Go through all frequencies, update the core-, accessory-, and unique entries for each loop-combination join
-                #pragma omp critical
+                //#pragma omp critical //here it stalls cause of critical
                 {
                         growing_combinations.push_back(cur_combinations[idx]);
                         integrate_frequencies_for_combination(collector, loop,
