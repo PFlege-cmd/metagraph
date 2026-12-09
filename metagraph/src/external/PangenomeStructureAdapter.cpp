@@ -34,7 +34,9 @@ NativeStructures::PangenomeStructureKmerMatrix* calculate_pangenome_structure(ch
     graph_glue glue = graph_glue(0, NULL);
 
     static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
+
     DeBruijnGraphWrapper graph_wrapper{*graph};
+
     int num_genomes{graph_wrapper.get_num_genomes()};
     std::cout << "num_genomes = " << num_genomes << std::endl;
     std::vector genome_labels{graph_wrapper.get_genome_labels()};
@@ -66,5 +68,92 @@ NativeStructures::PangenomeStructureKmerMatrix* calculate_pangenome_structure(ch
 
     auto kmerMatrix{PangenomeStructureAdapter::export_matrix(collector)};
     return kmerMatrix;
+}
+}
+extern "C" {
+ NativeStructures::PangenomeStructureKmerMatrix*  call_unitigs(char * database_path) {
+     int loops{100};
+     const std::string app_name("metagraph_DNA");
+     const std::string graph_name("main_graph_primary.dbg");
+     std::cout << database_path << std::endl;
+     auto app_string [[maybe_unused]]= graph_glue::extract_child_from_build_dir(app_name);
+     //char* arg_app = (char*) app_string.c_str();
+     std::cout << app_string << std::endl;
+
+     auto graph_string[[maybe_unused]] = graph_glue::extract_child_from_current_dir(graph_name, database_path);
+     //char* arg_graph = (char*) graph_string.c_str();
+     int argc = 10;
+     //char** argv = (char**)malloc(argc * sizeof(const char*)
+     //         transform
+     // -v
+     // --to-fasta
+     // --unitigs
+     // -o
+     // /Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/unitiggy
+     // -p
+     // 12
+     // /Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg
+     char** argv = (char**)malloc(argc * sizeof(const char*));
+     //argv[0] = arg_app;
+     argv[0] = (char*)"/Users/patrick_flege/git/metagraph/metagraph/build/metagraph_DNA";
+     argv[1] = (char*)"transform";
+     argv[2] = (char*)"-v";
+     argv[3] = (char*)"--to-fasta";
+     argv[4] = (char*)"--unitigs";
+     argv[5] = (char*)"-o";
+     argv[6] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/unitiggy";
+     argv[7] = (char*)"-p";
+     argv[8] = (char*)"12";
+     argv[9] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg";
+     //argv[9] = (char*) arg_graph;
+
+     std::string data_path = std::string("/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/");
+     graph_glue glue = graph_glue(0, NULL);
+
+     static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
+
+     int num_genomes = 11;
+     auto wrapper = DeBruijnGraphWrapper(*graph);
+     auto kmerClassifier = KmerClassifier(wrapper, num_genomes, 1);
+     kmerClassifier.set_num_genomes(num_genomes);
+
+     auto config = std::make_unique<mtg::cli::Config>(argc, argv);
+
+     std::map<std::string, int> genome_to_idx_map{};
+
+     for (int i = 0; i < num_genomes; i++) {
+         std::string full_genome{data_path  + std::to_string(i) + "_contig.fasta.gz"};
+         genome_to_idx_map[full_genome] = i;
+     }
+
+     for (const auto& genome : genome_to_idx_map) {
+         std::cout << genome.first << std::endl;
+         std::cout << genome.second << std::endl;
+     }
+
+     std::vector<int> unitig_lengths{};
+     std::vector<KmerType> kmer_types{};
+     size_t numb_nodes{wrapper.get_number_nodes()};
+     boost::dynamic_bitset<> bs(kmerClassifier.get_num_genomes()*numb_nodes);
+        //mtg::cli::clean_graph(config.get());
+     PangenomeStructureClassifier::clean_graph(config.get(), wrapper, kmerClassifier, genome_to_idx_map, kmer_types, unitig_lengths, bs);
+
+     kmerCollector collector;
+     collector.core_loops = std::vector<std::vector<int>>(loops, std::vector<int>(num_genomes - 1, 0));
+     collector.accessory_loops = std::vector<std::vector<int>>(loops, std::vector<int>(num_genomes - 1, 0));
+     collector.unique_loops = std::vector<std::vector<int>>(loops, std::vector<int>(num_genomes - 1, 0));
+     collector.freqs = std::move(bs);
+     collector.number_nodes = unitig_lengths.size();
+     collector.unitig_lengths = unitig_lengths;
+
+     auto frequencies_and_collector{kmerClassifier.initialize_kmer_frequencies_bitvector_unitigs(collector, kmer_types)};
+     assert(kmer_types.size() == collector.unitig_lengths.size());
+     PangenomeStructureClassifier pangenome_classifier{wrapper, num_genomes, loops};
+
+     std::vector<std::vector<int>> combinations{pangenome_classifier.generate_genome_combinations_for_loop()};
+     collector = pangenome_classifier.loop_for_increasing_pangenome_size_unitigs(collector, combinations);
+
+     auto kmerMatrix{PangenomeStructureAdapter::export_matrix(collector)};
+     return kmerMatrix;
     }
 }

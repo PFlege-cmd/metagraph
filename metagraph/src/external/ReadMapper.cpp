@@ -8,6 +8,101 @@
 void ReadMapper::read_mapping_both_sides() {
 
 };
+
+
+void ReadMapper::read_mapping_forward_col() {
+    using Label = std::string;
+
+    int read_length = static_cast<int>(m_read.length());
+    std::vector<int> candidate_coords;
+    std::vector<std::array<int, 2>> kmer_positions;
+
+    int step_size = read_length / m_kmer_dist;
+    step_size = (step_size == 0 ? 1 : step_size);
+
+    auto mapping_per_column = this->m_wrapper.get_kmer_coordinates(m_read);
+    //int k = static_cast<int>(m_wrapper.get_K());
+
+    for (size_t gen_idx = 0; gen_idx < mapping_per_column.size(); gen_idx++) {
+        // Mapping for each genome...
+        Label current_genome {std::get<0>(mapping_per_column[gen_idx])};
+        auto gen_coords = std::get<2>(mapping_per_column[gen_idx]);
+        size_t curr_genome_idx{m_genome_name_to_index_map.at(current_genome)};
+
+        for (int position = 0; position < (int) gen_coords.size(); position += step_size) {
+            std::array<int,2>  target_and_position = {0, 0};
+            const auto& coordinate = gen_coords[position];
+            if (coordinate.empty()) // check to see that actual coordinates are in there, and an access error is not thrown.
+                continue;
+
+            calculate_sequence_location(coordinate[0], m_sequence_offsets[curr_genome_idx], m_sequence_lengths[curr_genome_idx], target_and_position);
+            int target_sequence = target_and_position[1]; // TODO: Make it inline with pantools
+            int pantools_location = target_and_position[0];
+            int loc = pantools_location - position;
+
+            unsigned long long curr_seq_length{m_sequence_lengths[curr_genome_idx][target_sequence]};
+
+            if (loc >= 0 && static_cast<unsigned long long>(loc) <= curr_seq_length - static_cast<unsigned long long>(read_length)) {
+                candidate_coords.push_back(loc);
+                m_genome_hits_map.at(current_genome).push_back({target_sequence + 1, static_cast<int>(loc)});
+                //std::cout << "At position: " << position << std::endl;
+                //std::cout << "At genome: " << current_genome << std::endl;
+
+            }
+        }
+    }
+
+
+}
+
+
+void ReadMapper::read_mapping_backward_col() {
+    using Label = std::string;
+
+    int read_length = static_cast<int>(m_read.length());
+    std::vector<int> candidate_coords;
+    std::vector<std::array<int, 2>> kmer_positions;
+
+    int step_size = read_length / m_kmer_dist;
+    step_size = (step_size == 0 ? 1 : step_size);
+    std::string_view reverse_read_view = m_reverse_read;
+
+    auto mapping_per_column = this->m_wrapper.get_kmer_coordinates(reverse_read_view);
+    //int k = static_cast<int>(m_wrapper.get_K());
+
+    for (size_t gen_idx = 0; gen_idx < mapping_per_column.size(); gen_idx++) {
+        // Mapping for each genome...
+        Label current_genome {std::get<0>(mapping_per_column[gen_idx])};
+        auto gen_coords = std::get<2>(mapping_per_column[gen_idx]);
+        size_t curr_genome_idx{m_genome_name_to_index_map.at(current_genome)};
+
+        for (int position = 0; position < (int) gen_coords.size(); position += step_size) {
+            std::array<int,2>  target_and_position = {0, 0};
+            const auto& coordinate = gen_coords[position];
+            if (coordinate.empty()) // check to see that actual coordinates are in there, and an access error is not thrown.
+                continue;
+
+            calculate_sequence_location(coordinate[0], m_sequence_offsets[curr_genome_idx], m_sequence_lengths[curr_genome_idx], target_and_position);
+            int target_sequence = target_and_position[1]; // TODO: Make it inline with pantools
+            int pantools_location = target_and_position[0];
+            int loc = pantools_location - position;
+
+            unsigned long long curr_seq_length{m_sequence_lengths[curr_genome_idx][target_sequence]};
+
+            if (loc >= 0 && static_cast<unsigned long long>(loc) <= curr_seq_length - static_cast<unsigned long long>(read_length)) {
+                candidate_coords.push_back(loc);
+                m_genome_hits_map.at(current_genome).push_back({target_sequence + 1, static_cast<int>(loc)});
+                //std::cout << "At position: " << position << std::endl;
+                //std::cout << "At genome: " << current_genome << std::endl;
+
+            }
+        }
+    }
+
+
+}
+
+
 void ReadMapper::read_mapping_forward() {
     using Label = std::string;
 

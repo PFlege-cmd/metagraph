@@ -124,8 +124,8 @@ extern "C"{
         read_mapper.initialize_all_fields(seqLengths, seqsPerGenome);
         read_mapper.set_read(std::string_view{read});
 
-        read_mapper.read_mapping_forward();
-        read_mapper.read_mapping_backward();
+        read_mapper.read_mapping_forward_col();
+        read_mapper.read_mapping_backward_col();
 
         NativeStructures::HitsPerGenomes* hitsPerGenome {read_mapper.transform_to_native_output()};
         //std::cout << "Address when calling: " << hitsPerGenome << std::endl;

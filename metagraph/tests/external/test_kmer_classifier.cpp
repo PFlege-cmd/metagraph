@@ -11,6 +11,7 @@
 #include "tests/external/kmer_classifier_auxiliary.h"
 
 #include "boost/dynamic_bitset.hpp"
+#include "cli/clean.hpp"
 #include "external/KmerClassifierAdapter.h"
 
 #include "gtest/gtest.h"
@@ -643,4 +644,104 @@ TEST(testPangenomeStructureKmer, testInitializeKmersWithBitvector) {
     ASSERT_EQ(collector.freqs[5], 1);
     ASSERT_EQ(collector.freqs[6], 1);
     ASSERT_EQ(collector.freqs[7], 1);
+}
+
+
+TEST(IntegrationTest, testGetUnitigs) {
+    std::string data_path = std::string("../../../patrick-pan-tools/yeast_10_DB");
+    graph_glue glue = graph_glue(0, NULL);
+
+    static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
+
+    int genome_number = 10;
+    auto wrapper = DeBruijnGraphWrapper(*graph);
+    auto kmerClassifier = KmerClassifier(wrapper, genome_number, 1);
+    kmerClassifier.set_num_genomes(genome_number);
+
+    // std::vector<node_index_kmer> vi{100, 101,102, 103, 104};
+    // auto fkmers = kmerClassifier.get_kmer_frequencies(vi);
+    // //kmerClassifier.create_kmer_classification_matrix(); //TODO: Overload this.
+    //
+    // size_t initial_node_idx{kmerClassifier.get_first_real_node_idx()};
+    // std::cout << "Initial node index: " << initial_node_idx << std::endl;
+    // kmerClassifier.create_kmer_classification_matrix_parallel(initial_node_idx);
+    //
+    // auto e {KmerClassifierAdapter::export_matrix(kmerClassifier)};
+    // std::cout << e->ids[0].number_ids << std::endl;
+
+
+    std::mutex seq_mutex;
+    uint64_t num_kmers{0};
+    uint64_t num_bp{0};
+    uint64_t num_unitigs{0};
+    std::vector<std::string> first_kmer{};
+    std::vector<int> lengths{};
+    unsigned int K_size{ static_cast<unsigned int>(wrapper.get_K()) };
+    unsigned int num_threads{8};
+    set_num_threads(num_threads);
+    auto calling_function = [&](const std::string &contig, const auto &) {
+                std::lock_guard<std::mutex> lock(seq_mutex);
+                 //std::cout << contig << std::endl;
+                 num_bp += contig.size();
+                 num_kmers += contig.size() - K_size + 1;
+                num_unitigs += 1;
+
+                first_kmer.emplace_back(contig.substr(0, K_size));
+                lengths.emplace_back(contig.size() - K_size + 1);
+             };
+    wrapper.get_graph()->get_graph().call_unitigs(calling_function, num_threads, 1,wrapper.get_graph()->get_graph().get_mode() == DeBruijnGraph::CANONICAL );
+    // for (const auto &kmer : first_kmer) {
+    //     std::cout << kmer << std::endl;
+    // }
+
+    auto cum_count{[&](const auto& v) {
+        int cum{0};
+        for (const auto& l : v) {
+            cum +=l;
+        }
+        return cum;
+    }};
+
+    int cum_l{cum_count(lengths)};
+    std::cout << "Cum length are: " << cum_l << std::endl;
+}
+
+TEST(realtest, testUnitigsunitgs) {
+
+    const std::string app_name("metagraph_DNA");
+    const std::string graph_name("main_graph_primary.dbg");
+    //std::cout << database_path << std::endl;
+    auto app_string [[maybe_unused]]= graph_glue::extract_child_from_build_dir(app_name);
+    //char* arg_app = (char*) app_string.c_str();
+    std::cout << app_string << std::endl;
+
+    //auto graph_string[[maybe_unused]] = graph_glue::extract_child_from_current_dir(graph_name, database_path);
+    //char* arg_graph = (char*) graph_string.c_str();
+    int argc = 10;
+    //char** argv = (char**)malloc(argc * sizeof(const char*)
+    //         transform
+    // -v
+    // --to-fasta
+    // --unitigs
+    // -o
+    // /Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/unitiggy
+    // -p
+    // 12
+    // /Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg
+    char** argv = (char**)malloc(argc * sizeof(const char*));
+    //argv[0] = arg_app;
+    argv[0] = (char*)"/Users/patrick_flege/git/metagraph/metagraph/build/metagraph_DNA";
+    argv[1] = (char*)"transform";
+    argv[2] = (char*)"-v";
+    argv[3] = (char*)"--to-fasta";
+    argv[4] = (char*)"--unitigs";
+    argv[5] = (char*)"-o";
+    argv[6] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/unitiggy";
+    argv[7] = (char*)"-p";
+    argv[8] = (char*)"12";
+    argv[9] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg";
+    //argv[9] = (char*) arg_graph;
+    auto config = std::make_unique<mtg::cli::Config>(argc, argv);
+
+    mtg::cli::clean_graph(config.get());
 }

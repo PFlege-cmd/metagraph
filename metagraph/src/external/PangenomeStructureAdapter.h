@@ -4,7 +4,20 @@
 
 #ifndef PANGENOMESTRUCTUREADAPTER_H
 #define PANGENOMESTRUCTUREADAPTER_H
+#include "essentials.hpp"
 #include "native_structs.h"
+#include "cli/DeBruijnGraphWrapper.h"
+#include "cli/config/config.hpp"
+#include "cli/load/load_graph.hpp"
+#include "common/algorithms.hpp"
+#include "graph/graph_cleaning.hpp"
+#include "graph/graph_extensions/node_weights.hpp"
+#include "graph/representation/masked_graph.hpp"
+#include "graph/representation/base/sequence_graph.hpp"
+#include "graph/representation/succinct/dbg_succinct.hpp"
+#include "ips4o/ips4o.hpp"
+#include "seq_io/sequence_io.hpp"
+
 #include <vector>
 #include <boost/dynamic_bitset/dynamic_bitset.hpp>
 #include <boost/iostreams/filter/zstd.hpp>
@@ -23,6 +36,7 @@ public:
         boost::dynamic_bitset<> freqs
                 = boost::dynamic_bitset<>(boost::dynamic_bitset<>(100));
         size_t number_nodes{1};
+        std::vector<int> unitig_lengths{};
     };
 
     /**
@@ -48,6 +62,11 @@ public:
         }
         return new NativeStructures::PangenomeStructureKmerMatrix{core_entries, accessory_entries, unique_entries};
     }
+
+
+
+
+
 };
 
 

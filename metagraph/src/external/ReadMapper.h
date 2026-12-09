@@ -45,6 +45,19 @@ public:
     void read_mapping_both_sides();
     void read_mapping_forward();
     void read_mapping_backward();
+
+    /**
+     *
+     * @brief
+     * Does the pantools-forward readmapping, based on the columns.
+     */
+    void read_mapping_forward_col();
+    /**
+     *
+     * @brief
+     * Does the pantools-reverse readmapping, based on the columns.
+     */
+    void read_mapping_backward_col();
     void calculate_sequence_location(unsigned long coord, const std::vector<unsigned long long>& sequence_offsets, const std::vector<unsigned long long>& sequence_lengths, std::array<int, 2>& position_and_location);
     void calculate_sequence_location_reverse(unsigned long coord,const std::vector<unsigned long long>& sequence_offsets, const std::vector<unsigned long long>& sequence_lengths, std::array<int, 2>& position_and_location);
     NativeStructures::HitsPerGenomes* transform_to_native_output();

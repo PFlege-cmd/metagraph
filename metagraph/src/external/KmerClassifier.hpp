@@ -23,9 +23,12 @@ public:
     KmerClassifier(GraphWrapper& graph_ptr, int core_threshold, int unique_threshold, int genome_number);
     unsigned long long get_node_number();
     kmer_frequencies get_kmer_frequencies(std::vector<node_index_kmer>& nodes);
+    kmer_frequencies get_kmer_frequencies(std::string_view& nodes);
     int get_num_genomes();
+    static int extractGenomeNumberRef(std::string& genome_contig_path);
+    //static int extractGenomeNumber(string& genome_contig_path);
     void set_num_genomes(int gen_number);
-    int extractGenomeNumber(std::string genome_contig_path);
+    static int extractGenomeNumber(std::string genome_contig_path);
 
 
     std::vector<int> count_kmer_per_genome(node_index_kmer idx) {
@@ -73,6 +76,11 @@ public:
     initialize_kmer_frequencies_bitvector(
             PangenomeStructureAdapter::PangenomeStructureCollector& loop_collector,
             const std::vector<unsigned long long>& all_node_ids);
+    PangenomeStructureAdapter::PangenomeStructureCollector&
+
+        initialize_kmer_frequencies_bitvector_unitigs(
+            PangenomeStructureAdapter::PangenomeStructureCollector& loop_collector,
+            vector<KmerType>& kmer_types);
 
     std::vector<int> count_kmer_per_genome_all(node_index_kmer idx) {
 
@@ -467,6 +475,7 @@ public:
         auto local_id_collector = *KmerIDCollector::initialize_kmer_collector(this->genome_number);;
 
 
+            //TODO: Change the limit to the size of the unitigs, add an array with the kmers and the size of the unitigs to all.
         #pragma omp for schedule(static, 3)
         for (size_t i = 1; i < limit; i++) {
             using node_index = mtg::graph::SequenceGraph::node_index;
@@ -665,13 +674,65 @@ public:
         return matrix_pair;
     }
 
+    KmerType presence_absence_classification_kmer(kmer_frequencies& frequencies, std::string_view& nodes, boost::dynamic_bitset<>& bs, int bit_offset, std::map<std::string, int> gen_to_idx_map) {
+        //auto frequencies = this->get_kmer_frequencies(nodes);
+
+        int number_of_occuring_genomes{static_cast<int>(frequencies.size())};
+        for (size_t i = 0; i < frequencies.size(); i++) {
+            assert(i >= 0);
+            auto& genome_name = std::get<0>(frequencies[i]);
+
+            auto genome_no{gen_to_idx_map[genome_name]};
+            // auto substrings = split(genome_name, '/');
+            // size_t ss_size = substrings.size();
+            // auto genome_no  = std::stoi({split(substrings[ss_size-1], '_')[0]});
+
+
+            if (genome_no == -1 && genome_name.data())
+                throw std::invalid_argument("Invalid genome number");
+            auto genome_count = std::get<2>(frequencies[i])[0];
+            //auto genome_count = 1;
+            if (genome_count > 0) {
+                bs.flip(bit_offset*get_num_genomes() + genome_no);
+            } else {
+                std::cout << "COUNT IS ZERO BASTARD!" << std::endl;
+            }
+
+
+        }
+
+        KmerType type;
+        if (number_of_occuring_genomes == unique_threshold) {
+            //std::cout << "Working" << std::endl;
+            type = KmerType::UNIQUE;
+        }
+        else if (number_of_occuring_genomes == core_threshold) {
+            //std::cout << "Not unique" << std::endl;
+            type = KmerType::CORE;
+        }
+        else  if (number_of_occuring_genomes > 0) {
+            type = KmerType::ACCESSORY;
+        } else {
+            type = KmerType::NOT_PRESENT;
+        }
+
+        //return std::make_tuple<boost::dynamic_bitset<unsigned int>, KmerType>(std::move(bitvector), std::move(type));
+        return type;
+    };
+
+
     KmerType presence_absence_classification_kmer(boost::dynamic_bitset<>& bs, std::vector<node_index_kmer>& nodes, int bitvector_offset) {
         auto frequencies = this->get_kmer_frequencies(nodes);
 
         int number_of_occuring_genomes{static_cast<int>(frequencies.size())};
         for (size_t i = 0; i < frequencies.size(); i++) {
             auto genome_name = std::get<0>(frequencies[i]);
-            auto genome_no = this->extractGenomeNumber(genome_name);
+            //auto genome_no = this->extractGenomeNumber(genome_name);
+
+
+            auto substrings = split(genome_name, '/');
+            size_t ss_size = substrings.size();
+            auto genome_no  = std::stoi({split(substrings[ss_size-1], '_')[0]});
             if (genome_no == -1)
                 throw std::invalid_argument("Invalid genome number");
             auto genome_count = std::get<2>(frequencies[i])[0];
@@ -679,6 +740,46 @@ public:
                 //std::cout << "Updating: " <<genome_name << ", at offset: " << bitvector_offset << ", and genome number: " << genome_no <<std::endl;
 
                 bs.flip(bitvector_offset*genome_number + genome_no);
+            }
+
+        }
+
+        KmerType type;
+        if (number_of_occuring_genomes == unique_threshold) {
+            //std::cout << "Working" << std::endl;
+            type = KmerType::UNIQUE;
+        }
+        else if (number_of_occuring_genomes == core_threshold) {
+            //std::cout << "Not unique" << std::endl;
+            type = KmerType::CORE;
+        }
+        else  if (number_of_occuring_genomes > 0) {
+            type = KmerType::ACCESSORY;
+        } else {
+            type = KmerType::NOT_PRESENT;
+        }
+
+        return type;
+    };
+
+
+
+
+    KmerType presence_absence_classification_kmer(boost::dynamic_bitset<>& bs, std::string_view& nodes, int contig_length) {
+        auto frequencies = this->get_kmer_frequencies(nodes);
+
+        int number_of_occuring_genomes{static_cast<int>(frequencies.size())};
+        boost::dynamic_bitset<> freqs(frequencies.size());
+        for (size_t i = 0; i < frequencies.size(); i++) {
+            auto genome_name = std::get<0>(frequencies[i]);
+            auto genome_idx = this->extractGenomeNumber(genome_name);
+            if (genome_idx == -1)
+                throw std::invalid_argument("Invalid genome number");
+            auto genome_count = std::get<2>(frequencies[i])[0];
+            if (genome_count > 0) {
+                //std::cout << "Updating: " <<genome_name << ", at offset: " << bitvector_offset << ", and genome number: " << genome_no <<std::endl;
+
+                bs.flip(i*genome_number + genome_idx);
             }
 
         }
@@ -736,6 +837,18 @@ public:
 
     long get_distinct_number_kmers() const {
         return static_cast<long>(this->distinct_node_count);
+    }
+
+    static std::vector<std::string> split (const std::string &s, char delim) {
+        std::vector<std::string> result;
+        std::stringstream ss (s);
+        std::string item;
+
+        while (getline (ss, item, delim)) {
+            result.push_back (item);
+        }
+
+        return result;
     }
 
   private:

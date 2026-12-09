@@ -149,6 +149,25 @@ NativeStructures::KmerMatrix* classify_kmers_genome(char * database_path, int ge
         return KmerClassifierAdapter::export_matrix(kmerClassifier);
 }
 
+
+NativeStructures::KmerMatrix* classify_kmers_genome_unitigs(char * database_path, int genome_number) {
+
+    std::string data_path = std::string(database_path);
+    graph_glue glue = graph_glue(0, NULL);
+
+    static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
+
+    auto wrapper = DeBruijnGraphWrapper(*graph);
+    auto kmerClassifier = KmerClassifier(wrapper, genome_number, 1);
+    kmerClassifier.set_num_genomes(genome_number);
+
+    size_t initial_node_idx{kmerClassifier.get_first_real_node_idx()};
+    std::cout << "Initial node index: " << initial_node_idx << std::endl;
+    kmerClassifier.create_kmer_classification_matrix_parallel(initial_node_idx);
+
+    return KmerClassifierAdapter::export_matrix(kmerClassifier);
+}
+
     void free_matrix(NativeStructures::KmerMatrix* matrix) {
         delete matrix->core_total;
         delete matrix->accessory_total;

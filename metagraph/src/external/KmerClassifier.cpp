@@ -65,11 +65,15 @@ kmer_frequencies KmerClassifier::get_kmer_frequencies(std::vector<node_index_kme
     return graph_ptr.get_kmer_frequencies(nodes);
 }
 
+kmer_frequencies KmerClassifier::get_kmer_frequencies(std::string_view& nodes) {
+    return graph_ptr.get_kmer_frequencies(nodes);
+}
+
 int KmerClassifier::get_num_genomes() {
     return graph_ptr.get_num_genomes();
 }
 
-int KmerClassifier::extractGenomeNumber(std::string genome_contig_path) {
+int KmerClassifier::extractGenomeNumberRef(std::string& genome_contig_path) {
     std::regex rx("([0-9]+)_contig");
     std::smatch match;
     bool found = std::regex_search(genome_contig_path, match, rx);
@@ -82,6 +86,25 @@ int KmerClassifier::extractGenomeNumber(std::string genome_contig_path) {
         }
     }
     return -1;
+}
+
+int KmerClassifier::extractGenomeNumber(std::string genome_contig_path) {
+    // std::regex rx("([0-9]+)_contig");
+    // std::smatch match;
+    // bool found = std::regex_search(genome_contig_path, match, rx);
+    // if (found) {
+    //     for (std::size_t i = 0; i < match.size(); i++) {
+    //         auto match_var = match[i].str();
+    //         auto pos_underscore = match_var.find('_');
+    //         match_var = match_var.substr(0, pos_underscore);
+    //         return std::stoi(match_var);
+    //     }
+    // }
+    // return -1;
+    auto substrings = split(genome_contig_path, '/');
+    size_t ss_size = substrings.size();
+    auto genome_no  = std::stoi({split(substrings[ss_size-1], '_')[0]});
+    return genome_no;
 }
 
 void KmerClassifier::fill_triangular_matrices(const genomes_and_frequencies& genome_frequencies,
@@ -247,6 +270,65 @@ PangenomeStructureAdapter::PangenomeStructureCollector& KmerClassifier::initiali
 
         }
     }
+    return std::ref(loop_collector);
+}
+
+
+PangenomeStructureAdapter::PangenomeStructureCollector& KmerClassifier::initialize_kmer_frequencies_bitvector_unitigs(PangenomeStructureAdapter::PangenomeStructureCollector& loop_collector, std::vector<KmerType>& kmer_types) {
+        for (size_t node_idx = 0; node_idx < loop_collector.unitig_lengths.size(); node_idx++) {
+
+            //std::cout <<"Iteration: " << node_idx << std::endl;
+            //std::cout << loop_collector.unitig_lengths[node_idx] << std::endl;
+            //std::cout << kmer_types[node_idx] << std::endl;
+            //std::cout << "Genome Number: " << this->genome_number - 2 << std::endl;
+            auto type =kmer_types[node_idx];
+            int lenghts{loop_collector.unitig_lengths[node_idx]};
+            switch (type) {
+                case KmerType::CORE: {
+                    std::for_each(
+                        loop_collector.core_loops.begin(),
+                        loop_collector.core_loops.end(),
+                        [&](auto& core_kmer_freq_combs)
+                        {
+                        core_kmer_freq_combs[this->genome_number - 2] += lenghts;
+                    });
+                    //std::cout << "ADDING CORE" << std::endl;
+                    break;
+                }
+
+                case KmerType::ACCESSORY: {
+                    std::for_each(
+                        loop_collector.accessory_loops.begin(),
+                        loop_collector.accessory_loops.end(),
+                        [&](auto& accessory_kmer_freq_combs)
+                        {
+                        accessory_kmer_freq_combs[this->genome_number - 2] += lenghts;
+                     });
+                    //std::cout << "ADDING ACCESSORY" << std::endl;
+
+                    break;
+                }
+
+                case KmerType::UNIQUE: {
+                    std::for_each(
+                        loop_collector.unique_loops.begin(),
+                        loop_collector.unique_loops.end(),
+                        [&](auto& unique_kmer_freq_combs)
+                        {
+                        unique_kmer_freq_combs[this->genome_number - 2] += lenghts;
+                     });
+                    //std::cout << "ADDING UNIQUE" << std::endl;
+
+                    break;
+                }
+                case KmerType::NOT_PRESENT: {
+                    break;
+                }
+
+            }
+
+        }
+
     return std::ref(loop_collector);
 }
 

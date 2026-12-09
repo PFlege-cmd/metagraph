@@ -10,6 +10,7 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include <boost/dynamic_bitset/dynamic_bitset.hpp>
 namespace KmerUtils {
 
 /**
@@ -84,7 +85,8 @@ typedef std::vector<std::pair<int, int>> genomes_and_frequencies;
         type = KmerType::NOT_PRESENT;
     }
 
-    return std::tuple<KmerType, genomes_and_frequencies>(type, genome_frequencies);
+    return {type, genome_frequencies};
 };
+
 }
 #endif // METAGRAPH_KMERUTILS_H

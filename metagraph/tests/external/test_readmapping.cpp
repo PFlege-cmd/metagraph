@@ -39,10 +39,10 @@ TEST(testReadmapping, testInvalidReadClassBased) {
 
     int* seqsPerGenome = new int[4]{3, 1, 1, 1};
     int* seqLengths = new int[6]{ 155293,155293, 155293, 134496, 155461, 155296};
-    std::string db_string = std::string("/Users/patrick_flege/git/patrick-pan-tools/chloroplast_DB_c_sativus_tripled/");
+    std::string db_string = std::string("/Users/patrick_flege/git/patrick-pan-tools/chloroplast_DB/");
     std::string gd_string =  std::string("chloroplasts/O_sativa.fasta");
     char * database  = db_string.data();
-    std::string read = std::string("AAGCCTATGGGGTCGTTTCTGTACCTGGATAACCAGCACTGAGAACCGTCTTTACATTGGATGGTTTGGT");
+    std::string read = std::string("AAGCCTATGGGGTCGTTTCTGTACCTGGATAA$CAGCACTGAGAACCGTCTTTACATTGGATGGTTTGGT");
     std::string readchar_fourth_line_c_sativus{"AAAGGAGCAATACCAATCCTCTTGAGAAAACAAGAAATTGGTTATTGCTCCTTTACTTTCAAGAACTCGT"}; // As name says, fourth line in C sativus fasta
 
     //using sequence_and_position = ReadMapper::sequence_and_position;
@@ -55,10 +55,12 @@ TEST(testReadmapping, testInvalidReadClassBased) {
         ReadMapper read_mapper(wrapper);
 
         read_mapper.initialize_all_fields(seqLengths, seqsPerGenome);
-        read_mapper.set_read(std::string_view{readchar_fourth_line_c_sativus});
+        read_mapper.set_read(std::string_view{read});
 
-        read_mapper.read_mapping_forward();
-        read_mapper.read_mapping_backward();
+        //read_mapper.read_mapping_forward();
+        //read_mapper.read_mapping_backward();
+        read_mapper.read_mapping_forward_col();
+        read_mapper.read_mapping_backward_col();
 
         NativeStructures::HitsPerGenomes* hitsPerGenome {read_mapper.transform_to_native_output()};
         ASSERT_NE(nullptr, hitsPerGenome);
