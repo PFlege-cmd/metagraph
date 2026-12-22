@@ -340,7 +340,7 @@ GraphWrapper::kmer_frequencies DeBruijnGraphWrapper::get_kmer_frequencies(std::v
 
 GraphWrapper::kmer_frequencies DeBruijnGraphWrapper::get_kmer_frequencies(std::string_view kmers) {
     constexpr unsigned long long num_top_labels = 4294967295;
-    constexpr double discovery_fraction = 0.699999999999996;
+    constexpr double discovery_fraction = 0.00000001;
     constexpr double presence_fraction = 0.0;
     return this->get_graph()->get_kmer_counts(kmers, num_top_labels, discovery_fraction,
                                               presence_fraction);

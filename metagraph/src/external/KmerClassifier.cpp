@@ -25,6 +25,24 @@ KmerClassifier::KmerClassifier(GraphWrapper& graph_ptr) : graph_ptr(graph_ptr) {
                                 int genome_number) : graph_ptr(graph_ptr) , core_threshold(core_threshold), unique_threshold(unique_threshold) , genome_number(genome_number) {
  }
 
+KmerClassifier::KmerClassifier(GraphWrapper& graph_ptr,
+    int core_threshold,
+    int unique_threshold,
+    int genome_number,
+    std::string database_path) : graph_ptr(graph_ptr) , core_threshold(core_threshold), unique_threshold(unique_threshold), genome_number(genome_number) {
+    for (int i = 0; i < genome_number; i++) {
+        std::string full_genome{""};
+        if (database_path.at(database_path.length() - 1) == '/') {
+            full_genome = database_path   + std::to_string(i) + "_contig.fasta.gz";
+        } else {
+            full_genome = database_path  + "/" + std::to_string(i) + "_contig.fasta.gz";
+        }
+        std::cout << "Initialized key: " << full_genome << std::endl;
+        genome_to_idx_map[full_genome] = i;
+    }
+};
+
+
 std::vector<std::vector<int>> KmerClassifier::get_distinct_kmer_matrix() {
     return this->distinct_kmer_matrix;
 }

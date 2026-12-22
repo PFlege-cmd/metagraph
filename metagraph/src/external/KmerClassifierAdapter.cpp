@@ -5,6 +5,8 @@
 #include "KmerClassifierAdapter.h"
 
 #include "KmerClassifier.hpp"
+#include "Unitigs.h"
+#include "file_coordinates.h"
 #include "cli/DeBruijnGraphWrapper.h"
 #include "cli/graph_glue.hpp"
 
@@ -134,12 +136,14 @@ extern "C" {
 NativeStructures::KmerMatrix* classify_kmers_genome(char * database_path, int genome_number) {
 
         std::string data_path = std::string(database_path);
+        std::string full_data_path = file_coordinates::extract_child_from_build_dir(data_path);
+
         graph_glue glue = graph_glue(0, NULL);
 
         static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
 
         auto wrapper = DeBruijnGraphWrapper(*graph);
-        auto kmerClassifier = KmerClassifier(wrapper, genome_number, 1);
+        auto kmerClassifier = KmerClassifier(wrapper, genome_number, 1, genome_number, full_data_path);
         kmerClassifier.set_num_genomes(genome_number);
 
         size_t initial_node_idx{kmerClassifier.get_first_real_node_idx()};
@@ -153,17 +157,62 @@ NativeStructures::KmerMatrix* classify_kmers_genome(char * database_path, int ge
 NativeStructures::KmerMatrix* classify_kmers_genome_unitigs(char * database_path, int genome_number) {
 
     std::string data_path = std::string(database_path);
+
+    std::string full_data_path = file_coordinates::extract_child_from_build_dir(data_path);
     graph_glue glue = graph_glue(0, NULL);
 
     static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
 
     auto wrapper = DeBruijnGraphWrapper(*graph);
-    auto kmerClassifier = KmerClassifier(wrapper, genome_number, 1);
-    kmerClassifier.set_num_genomes(genome_number);
+    auto kmerClassifier = KmerClassifier(wrapper, genome_number, 1, genome_number, full_data_path);
 
     size_t initial_node_idx{kmerClassifier.get_first_real_node_idx()};
     std::cout << "Initial node index: " << initial_node_idx << std::endl;
-    kmerClassifier.create_kmer_classification_matrix_parallel(initial_node_idx);
+
+
+    int argc = 10;
+    //char** argv = (char**)malloc(argc * sizeof(const char*)
+    //         transform
+    // -v
+    // --to-fasta
+    // --unitigs
+    // -o
+    // /Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/unitiggy
+    // -p
+    // 12
+    // /Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg
+    char** argv = (char**)malloc(argc * sizeof(const char*));
+    //argv[0] = arg_app;
+    argv[0] = (char*)"/Users/patrick_flege/git/metagraph/metagraph/build/metagraph_DNA5";
+    argv[1] = (char*)"transform";
+    argv[2] = (char*)"-v";
+    argv[3] = (char*)"--to-fasta";
+    argv[4] = (char*)"--unitigs";
+    argv[5] = (char*)"-o";
+    argv[6] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/unitiggy";
+    argv[7] = (char*)"-p";
+    argv[8] = (char*)"25";
+    argv[9] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg";
+    auto config = std::make_unique<mtg::cli::Config>(argc, argv);
+
+    std::vector<int> unitig_lengths{};
+    std::vector<std::vector<int>> kmer_counts{};
+    //unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
+
+    kmer_counts = unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
+    //auto kmers_and_unitig_lenghts{unitigs::extract_start_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, first_kmers, unitig_lengths)};
+
+    // for (size_t i = 0; i < kmer_counts.size(); i++) {
+    //     std::cout << "kmer_counts" << std::endl;
+    //     auto counts = kmer_counts[i];
+    //     auto quantity{unitig_lengths[i]};
+    //     for (auto& count : counts) {
+    //         std::cout << count << ", ";
+    //     }
+    //     std::cout << std::endl;
+    //     std::cout << "quantity: " << quantity << std::endl;
+    // }
+    kmerClassifier.create_kmer_classification_matrix_parallel_unitigs_correct(kmer_counts, unitig_lengths);
 
     return KmerClassifierAdapter::export_matrix(kmerClassifier);
 }

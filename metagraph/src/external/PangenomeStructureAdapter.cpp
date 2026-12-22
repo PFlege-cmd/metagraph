@@ -6,6 +6,8 @@
 
 #include "KmerClassifier.hpp"
 #include "PangenomeStructureClassifier.h"
+#include "Unitigs.h"
+#include "file_coordinates.h"
 #include "cli/DeBruijnGraphWrapper.h"
 #include "cli/GraphWrapper.hpp"
 #include "cli/graph_glue.hpp"
@@ -101,21 +103,26 @@ extern "C" {
      argv[3] = (char*)"--to-fasta";
      argv[4] = (char*)"--unitigs";
      argv[5] = (char*)"-o";
-     argv[6] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/unitiggy";
+     argv[6] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/chloroplast_DB/unitiggy";
      argv[7] = (char*)"-p";
      argv[8] = (char*)"12";
-     argv[9] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg";
+     argv[9] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/chloroplast_DB/main_graph_primary.dbg";
      //argv[9] = (char*) arg_graph;
 
-     std::string data_path = std::string("/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/");
+     std::string data_path = std::string("/Users/patrick_flege/git/patrick-pan-tools/chloroplast_DB/");
      graph_glue glue = graph_glue(0, NULL);
 
      static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
 
-     int num_genomes = 11;
+     int num_genomes = 4;
      auto wrapper = DeBruijnGraphWrapper(*graph);
-     auto kmerClassifier = KmerClassifier(wrapper, num_genomes, 1);
-     kmerClassifier.set_num_genomes(num_genomes);
+
+     std::string full_data_path = file_coordinates::extract_child_from_build_dir(data_path);
+
+     auto kmerClassifier = KmerClassifier(wrapper, num_genomes, 1, num_genomes, full_data_path);
+
+     //auto kmerClassifier = KmerClassifier(wrapper, num_genomes, 1);
+     //kmerClassifier.set_num_genomes(num_genomes);
 
      auto config = std::make_unique<mtg::cli::Config>(argc, argv);
 
@@ -136,7 +143,10 @@ extern "C" {
      size_t numb_nodes{wrapper.get_number_nodes()};
      boost::dynamic_bitset<> bs(kmerClassifier.get_num_genomes()*numb_nodes);
         //mtg::cli::clean_graph(config.get());
-     PangenomeStructureClassifier::clean_graph(config.get(), wrapper, kmerClassifier, genome_to_idx_map, kmer_types, unitig_lengths, bs);
+
+     std::vector<std::vector<int>> kmer_counts{};
+     unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
+     //unitigs::extract_presence_absence_unitigs(config.get(), wrapper, kmerClassifier, genome_to_idx_map, kmer_types, unitig_lengths, bs);
 
      kmerCollector collector;
      collector.core_loops = std::vector<std::vector<int>>(loops, std::vector<int>(num_genomes - 1, 0));
@@ -145,10 +155,11 @@ extern "C" {
      collector.freqs = std::move(bs);
      collector.number_nodes = unitig_lengths.size();
      collector.unitig_lengths = unitig_lengths;
-
+     std::exit(0);
      auto frequencies_and_collector{kmerClassifier.initialize_kmer_frequencies_bitvector_unitigs(collector, kmer_types)};
      assert(kmer_types.size() == collector.unitig_lengths.size());
      PangenomeStructureClassifier pangenome_classifier{wrapper, num_genomes, loops};
+     std::exit(0);
 
      std::vector<std::vector<int>> combinations{pangenome_classifier.generate_genome_combinations_for_loop()};
      collector = pangenome_classifier.loop_for_increasing_pangenome_size_unitigs(collector, combinations);

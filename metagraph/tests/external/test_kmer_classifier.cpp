@@ -745,3 +745,20 @@ TEST(realtest, testUnitigsunitgs) {
 
     mtg::cli::clean_graph(config.get());
 }
+
+
+TEST(test_kmer_classifier, testSetGenomeToIdxMap) {
+    std::string database_path{"/path/to/genome_number/"};
+    int genome_number{4};
+    AnnotatedDBG* graph = nullptr;
+    MockGraphWrapper wrapper{*graph};
+
+    int core_threshold{4};
+    int unique_threshold{1};
+    KmerClassifier kmer_classifier(wrapper, core_threshold, unique_threshold, genome_number, database_path);
+    auto g_to_idx_map{kmer_classifier.get_kmer_map()};
+    for (int i = 0; i < genome_number; i++) {
+        std::string key{database_path + "/" + std::to_string(i) + "_contig.fasta.gz"};
+        ASSERT_EQ(g_to_idx_map[key], i);
+    }
+}

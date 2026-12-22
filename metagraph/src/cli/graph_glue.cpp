@@ -127,6 +127,9 @@ extern "C"{
         read_mapper.read_mapping_forward_col();
         read_mapper.read_mapping_backward_col();
 
+        //read_mapper.read_mapping_forward();
+        //read_mapper.read_mapping_backward();
+
         NativeStructures::HitsPerGenomes* hitsPerGenome {read_mapper.transform_to_native_output()};
         //std::cout << "Address when calling: " << hitsPerGenome << std::endl;
         return hitsPerGenome;
@@ -727,8 +730,8 @@ std::shared_ptr<AnnotatedDBG> graph_glue::load_coord_dbg(std::string database_pa
     auto graph_string = extract_child_from_current_dir(graph_name, database_path);
     char* arg_graph = (char*) graph_string.c_str();
 
-    auto annotation_string = extract_child_from_current_dir("anno.brwt_coord.annodbg", database_path);
-    //auto annotation_string = extract_child_from_current_dir("anno.column.annodbg", database_path);
+    //auto annotation_string = extract_child_from_current_dir("anno.brwt_coord.annodbg", database_path);
+    auto annotation_string = extract_child_from_current_dir("transformed.row_diff_brwt_coord.annodbg", database_path);
 
     char* arg_annotation = (char*) annotation_string.c_str();
 
