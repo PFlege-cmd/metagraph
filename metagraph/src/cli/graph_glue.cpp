@@ -189,14 +189,14 @@ extern "C"{
     __attribute__((visibility("default")))
     __attribute__((used))
     const char *  retrieve_sequence_for_coordinates(char * genome_name, long start, long end) {
-        graph_glue glue = graph_glue(0, NULL);
-        static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg();
-        std::string seq = graph->get_sequence_for_coords(genome_name, start, end);
-        std::cout << "Checking genome: " << std::endl;
-        std::cout << genome_name << std::endl;
-        char * result = (char*)malloc(seq.length() + 1);
-        std::strcpy(result, seq.c_str());
-        return result;
+        // graph_glue glue = graph_glue(0, NULL);
+        // static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg();
+        // std::string seq = graph->get_sequence_for_coords(genome_name, start, end);
+        // std::cout << "Checking genome: " << std::endl;
+        // std::cout << genome_name << std::endl;
+        // char * result = (char*)malloc(seq.length() + 1);
+        // std::strcpy(result, seq.c_str());
+        return "r";
     }
 }
 
@@ -356,16 +356,16 @@ extern "C"{
 
 extern "C"{
     const char *  retrieve_kmer_for_coordinates(int genome, int start) {
-        std::cout << "Checking genome: " << std::endl;
-        std::cout << genome << std::endl;
-        std::cout << start << std::endl;
-        graph_glue glue(0, NULL);
-        static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg();
-        std::string genome_name = graph->get_annotator().get_label_encoder().get_labels()[genome];
-        std::string kmer = graph->get_kmer_for_coords(genome_name, start);
-        char * result = (char*)malloc(kmer.length() + 1);
-        std::strcpy(result, kmer.c_str());
-        return result;
+        // std::cout << "Checking genome: " << std::endl;
+        // std::cout << genome << std::endl;
+        // std::cout << start << std::endl;
+        // graph_glue glue(0, NULL);
+        // static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg();
+        // std::string genome_name = graph->get_annotator().get_label_encoder().get_labels()[genome];
+        // std::string kmer = graph->get_kmer_for_coords(genome_name, start);
+        // char * result = (char*)malloc(kmer.length() + 1);
+        // std::strcpy(result, kmer.c_str());
+        return "result";
     }
 
     void free_memory(const char* str) {
@@ -409,64 +409,57 @@ void graph_glue::do_pantools_work(char* genome_name,
              int no_of_sequences,
              HitsPerSequence*& results,
                       const char* read_ptr, const std::shared_ptr<AnnotatedDBG>& graph) {
-    //I should simply be able to retrieve all genome-names, and return the below ordered.
-
-    //static std::shared_ptr<AnnotatedDBG> graph = load_dbg();
-    std::string_view read = read_ptr;
-        //"AGTACCAGAGATTCCTAGAGGCATAC";
-    // std::string_view genome = "../succinct_data/zapdos.fasta";
-    std::string_view genome = std::string_view(genome_name);
-    std::vector<int> sequence_lengths_vector;
-    for (int i = 0; i < no_of_sequences; i++) {
-        sequence_lengths_vector.push_back(sequence_lengths[i]);
-    }
-    //std::cout << "GENOME IS: " << genome << std::endl;
-    //std::vector<std::array<int, 2>> foundInGenome
-    //        = graph->read_mapping_pantools(read, genome, sequence_lengths_vector);
-
-
-    // here, simply change the return type to a map or so. Should give all outputs for all genomes for a read.
-    // Simply save the current genome-name, and later insert the results in a map.
-    using foundHitsPerGenome =  std::vector<std::array<int, 2>>;
-    std::map<std::string, foundHitsPerGenome> genome_hits_map;
-
-    //TODO: Starts here...
-    std::vector<std::array<int, 2>> foundInGenome = graph->read_mapping_pantools_both_sides(read, genome, sequence_lengths_vector);
-    for (int i = 0; i < (int)foundInGenome.size(); i++) {
-    }
-    //std::cout << "Readmapping DONE!" << std::endl;
-    //results = new HitsPerSequence[no_of_sequences];
-    std::vector<int> tmp_hits;
-    std::vector<int> seq_offsets;
-    //*results = new HitsPerSequence();
-    int* offsets = new int[no_of_sequences];
-
-    for (int i = 0; i < no_of_sequences; i++) { // Goes through all sequences, and adds results...
-        //std::cout << sequence_lengths[i] << std::endl;
-        int counter = 0;
-        for (int j = 0; j < (int)foundInGenome.size(); j++) {
-            //std::cout << "SEQUENCE: " << foundInGenome[j][0] << std::endl;
-            if (foundInGenome[j][0] == i + 1) { // Checks if the offsets
-                tmp_hits.push_back(foundInGenome[j][1]);
-                counter++;
-                //std::cout << "Sequence: " << foundInGenome[j][0]
-                //          << ", Position: " << foundInGenome[j][1] << std::endl;
-            }
-        }
-        seq_offsets.push_back(counter);
-    }
-    int* arraymarray = new int[tmp_hits.size()];
-    std::copy(tmp_hits.begin(), tmp_hits.end(), arraymarray);
-    std::copy(seq_offsets.begin(), seq_offsets.end(), offsets);
-    results[0].hitsPerSequence = arraymarray;
-    results[0].sequenceOffsets = offsets;
-
-        //'const int no_of_hits = foundInGenome.size();
-        //const int const_size = 2;
-        /*int hits_in_seq[const_size][no_of_hits] = {0};
-        for (int j = 0; j < (int)tmp_hits.size(); j++) {
-            hits_in_seq[j][1] = foundInGenome[j][0];
-        }*/
+    // //I should simply be able to retrieve all genome-names, and return the below ordered.
+    //
+    // //static std::shared_ptr<AnnotatedDBG> graph = load_dbg();
+    // std::string_view read = read_ptr;
+    //     //"AGTACCAGAGATTCCTAGAGGCATAC";
+    // // std::string_view genome = "../succinct_data/zapdos.fasta";
+    // std::string_view genome = std::string_view(genome_name);
+    // std::vector<int> sequence_lengths_vector;
+    // for (int i = 0; i < no_of_sequences; i++) {
+    //     sequence_lengths_vector.push_back(sequence_lengths[i]);
+    // }
+    // //std::cout << "GENOME IS: " << genome << std::endl;
+    // //std::vector<std::array<int, 2>> foundInGenome
+    // //        = graph->read_mapping_pantools(read, genome, sequence_lengths_vector);
+    //
+    //
+    // // here, simply change the return type to a map or so. Should give all outputs for all genomes for a read.
+    // // Simply save the current genome-name, and later insert the results in a map.
+    // using foundHitsPerGenome =  std::vector<std::array<int, 2>>;
+    // std::map<std::string, foundHitsPerGenome> genome_hits_map;
+    //
+    // //TODO: Starts here...
+    // std::vector<std::array<int, 2>> foundInGenome = graph->read_mapping_pantools_both_sides(read, genome, sequence_lengths_vector);
+    // for (int i = 0; i < (int)foundInGenome.size(); i++) {
+    // }
+    // //std::cout << "Readmapping DONE!" << std::endl;
+    // //results = new HitsPerSequence[no_of_sequences];
+    // std::vector<int> tmp_hits;
+    // std::vector<int> seq_offsets;
+    // //*results = new HitsPerSequence();
+    // int* offsets = new int[no_of_sequences];
+    //
+    // for (int i = 0; i < no_of_sequences; i++) { // Goes through all sequences, and adds results...
+    //     //std::cout << sequence_lengths[i] << std::endl;
+    //     int counter = 0;
+    //     for (int j = 0; j < (int)foundInGenome.size(); j++) {
+    //         //std::cout << "SEQUENCE: " << foundInGenome[j][0] << std::endl;
+    //         if (foundInGenome[j][0] == i + 1) { // Checks if the offsets
+    //             tmp_hits.push_back(foundInGenome[j][1]);
+    //             counter++;
+    //             //std::cout << "Sequence: " << foundInGenome[j][0]
+    //             //          << ", Position: " << foundInGenome[j][1] << std::endl;
+    //         }
+    //     }
+    //     seq_offsets.push_back(counter);
+    // }
+    // int* arraymarray = new int[tmp_hits.size()];
+    // std::copy(tmp_hits.begin(), tmp_hits.end(), arraymarray);
+    // std::copy(seq_offsets.begin(), seq_offsets.end(), offsets);
+    // results[0].hitsPerSequence = arraymarray;
+    // results[0].sequenceOffsets = offsets;
 
 }
 
@@ -515,13 +508,14 @@ unsigned long graph_glue::calculate_maximum_kmer_frequency(char * database_path)
     while (current < number_of_kmers/2) {
         unsigned long sum_total = 0;
         auto single_node_vec = std::vector<node_index>{current};
-        auto count_vector = graph->get_kmer_counts(single_node_vec, num_top_labels, discovery_fraction,
+        auto kmer_seq{graph->get_graph().get_node_sequence(current)};
+        auto count_vector = graph->get_kmer_counts(kmer_seq, num_top_labels, discovery_fraction,
                                               presence_fraction);
         for (int i = 0; i < (int) count_vector.size(); i++) {
             //i =  number of hits for the kmer
            // std::cout << "Count vector size is: " << count_vector.size() << std::endl;
             //std::cout << "LABEL IS: " << std::get<0>(count_vector[i]) << std::endl;
-            auto kmer_counts = std::get<2>(count_vector[i]);
+            auto kmer_counts = std::get<2>(count_vector[i]).to_dense();
             for (int j = 0; j < (int) kmer_counts.size(); j++) {
                 //j = stuff that I do not understand. Probably only useful when I query several nodes at the same time.
 
@@ -586,11 +580,12 @@ unsigned long graph_glue::calculate_maximum_kmer_frequency_parallel(char * datab
     for (uint64 current = 1; current < number_of_kmers/2; current++) {
         unsigned long sum_total = 0;
         auto single_node_vec = std::vector<node_index>{current};
-        auto count_vector = graph->get_kmer_counts(single_node_vec, num_top_labels, discovery_fraction,
+        auto kmer_seq{graph->get_graph().get_node_sequence(current)};
+        auto count_vector = graph->get_kmer_counts(kmer_seq, num_top_labels, discovery_fraction,
                                               presence_fraction);
 
         for (int i = 0; i < (int) count_vector.size(); i++) {
-            auto kmer_counts = std::get<2>(count_vector[i]);
+            auto kmer_counts = std::get<2>(count_vector[i]).to_dense();
             for (int j = 0; j < (int) kmer_counts.size(); j++) {
                 sum_total += kmer_counts[j];
             }

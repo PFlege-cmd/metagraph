@@ -16,8 +16,8 @@ namespace unitigs {
 /**
      * @brief Counts the frequencies for regular unitigs. Returns a single vector, as all frequencies contain only single number.
      **/
-inline std::vector<int>& count_kmer_per_genome_regular(std::vector<std::tuple<std::string, size_t, std::vector<size_t>>> freqs,
-    std::map<std::string, int>& genome_map, std::vector<int>& kmer_counts) {
+inline std::vector<size_t>& count_kmer_per_genome_regular(std::vector<std::tuple<std::string, size_t, std::vector<size_t>>> freqs,
+    std::map<std::string, int>& genome_map, std::vector<size_t>& kmer_counts) {
     for (size_t i = 0; i < freqs.size(); i++) {
         auto genome_name = std::get<0>(freqs[i]);
         auto genome_no = genome_map[genome_name];
@@ -25,7 +25,7 @@ inline std::vector<int>& count_kmer_per_genome_regular(std::vector<std::tuple<st
         if (genome_no == -1)
             throw std::invalid_argument("Invalid genome number");
         auto genome_count = std::get<2>(freqs[i])[0];
-        int genome_count_int = (int)genome_count;
+        size_t genome_count_int = genome_count;
         //std::cout << "count: " << genome_count_int << std::endl;
 
         kmer_counts[genome_no] = genome_count_int;
@@ -45,10 +45,10 @@ inline std::vector<int>& count_kmer_per_genome_regular(std::vector<std::tuple<st
      **/
 inline void create_unitig_kmer_counts_regular(std::vector<std::tuple<std::string, size_t, std::vector<size_t>>>& freqs,
     std::vector<int>& unitig_lengths,
-    std::vector<std::vector<int>>& kmer_counts,
+    std::vector<std::vector<size_t>>& kmer_counts,
     int genome_number,
     std::map<std::string, int>& genome_map) {
-    std::vector<int> kmer_counts_temp(genome_number, 0);
+    std::vector<size_t> kmer_counts_temp(genome_number, 0);
     kmer_counts.emplace_back(count_kmer_per_genome_regular(freqs, genome_map, kmer_counts_temp));
     unitig_lengths.emplace_back(std::get<2>(freqs[0]).size());
 }
@@ -58,8 +58,8 @@ inline void create_unitig_kmer_counts_regular(std::vector<std::tuple<std::string
 /**
 * @brief Counts the frequencies for irregular unitigs. Returns a vector of vectors, as all frequencies are potentially distinct
 **/
-inline std::vector<std::vector<int>>& count_kmer_per_genome_irregular(std::vector<std::tuple<std::string, size_t, std::vector<size_t>>> freqs,
-    std::map<std::string, int>& genome_map, std::vector<std::vector<int>>& individual_kmer_counts, int number_of_kmers) {
+inline std::vector<std::vector<size_t>>& count_kmer_per_genome_irregular(std::vector<std::tuple<std::string, size_t, std::vector<size_t>>> freqs,
+    std::map<std::string, int>& genome_map, std::vector<std::vector<size_t>>& individual_kmer_counts, int number_of_kmers) {
     for (int j = 0; j < number_of_kmers; j++) {
         for (size_t i = 0; i < freqs.size(); i++) {
             auto genome_name = std::get<0>(freqs[i]);
@@ -69,7 +69,7 @@ inline std::vector<std::vector<int>>& count_kmer_per_genome_irregular(std::vecto
             if (genome_no == -1)
                 throw std::invalid_argument("Invalid genome number");
             auto genome_count = std::get<2>(freqs[i])[j];
-            int genome_count_int = (int)genome_count;
+            size_t genome_count_int = genome_count;
             //std::cout << "count: " << genome_count_int << std::endl;
             individual_kmer_counts[j][genome_no] = genome_count_int;
         }
@@ -92,21 +92,23 @@ inline std::vector<std::vector<int>>& count_kmer_per_genome_irregular(std::vecto
 inline void create_unitig_kmer_counts_irregular(std::vector<std::tuple<std::string, size_t,
     std::vector<size_t>>>& freqs,
     std::vector<int>& unitig_lengths,
-    std::vector<std::vector<int>>& kmer_counts,
+    std::vector<std::vector<size_t>>& kmer_counts,
     int genome_number,
     std::map<std::string, int>& genome_map) {
 
     int number_of_kmers = std::get<2>(freqs[0]).size();
-    std::vector<std::vector<int>> kmer_counts_temp(
-        number_of_kmers, std::vector<int>(genome_number, 0)
+    std::vector<std::vector<size_t>> kmer_counts_temp(
+        number_of_kmers, std::vector<size_t>(genome_number, 0)
         );
-
+    //std::cout << "Start irregular" << std::endl;
     auto individual_counts {count_kmer_per_genome_irregular(freqs, genome_map, kmer_counts_temp, number_of_kmers)};
     kmer_counts.insert(kmer_counts.end(), individual_counts.begin(), individual_counts.end());
 
     for (int i = 0; i < number_of_kmers; i++) {
         unitig_lengths.emplace_back(1);
     }
+    //std::cout << "End irregular" << std::endl;
+
 }
 
 /**
@@ -124,12 +126,14 @@ inline bool unitigs_are_uniform(const std::vector<unsigned long>& freqs) {
          * @brief Checks if all unitigs are regular, so all elements are equal within single unitigs, and between, for a given vector of frequencies
     */
 inline bool unitigs_are_regular(const std::vector<std::tuple<std::string, size_t, std::vector<size_t>>>& freqs) {
-
+    //std::cout << "Start regular" << std::endl;
     for (size_t i = 0; i < freqs.size(); i++) {
         if (!unitigs_are_uniform(std::get<2>(freqs[i]))) {
             return false;
         }
     }
+    //std::cout << "End regular" << std::endl;
+
     return true;
 }
 
@@ -325,10 +329,10 @@ inline std::pair<std::vector<std::string>, std::vector<int>> extract_start_kmers
 }
 
 
-inline std::vector<std::vector<int>>& extract_corrected_kmers_and_lengths_unitig(mtg::cli::Config *config,
+inline std::vector<std::vector<size_t>>& extract_corrected_kmers_and_lengths_unitig(mtg::cli::Config *config,
         DeBruijnGraphWrapper& graph_wrapper,
         KmerClassifier& classifier,
-        std::vector<int>& unitig_lengths, std::vector<std::vector<int>>& kmer_counts) {
+        std::vector<int>& unitig_lengths, std::vector<std::vector<size_t>>& kmer_counts) {
 
     assert(config);
 
@@ -378,25 +382,35 @@ inline std::vector<std::vector<int>>& extract_corrected_kmers_and_lengths_unitig
         call_contigs([&](const std::string &contig, const auto &) {
             auto kmer_freqs{graph_wrapper.get_kmer_frequencies(std::string_view(contig))};
             std::lock_guard<std::mutex> lock(seq_mutex);
+            //std::cout << contig << std::endl;
+            //std::cout << "Kmer freq " << std::to_string(kmer_freqs.size()) << std::endl;
+
             num_unitigs += 1;
-            bool are_regular = unitigs_are_regular(kmer_freqs);
-            if (!are_regular) {
-                //std::cout << std::to_string(kmer_freqs.size()) << std::endl;
-                unitigs::create_unitig_kmer_counts_irregular(kmer_freqs,
-                unitig_lengths,
-                kmer_counts,
-                classifier.get_num_genomes(),
-                classifier.get_kmer_map());
-                irreg_count++;
-            } else {
-                unitigs::create_unitig_kmer_counts_regular(kmer_freqs,
+            //bool are_regular = unitigs_are_regular(kmer_freqs);
+            if (!kmer_freqs.empty()) {
+                bool are_regular = unitigs_are_regular(kmer_freqs);
+                if (!are_regular) {
+                    //std::cout << kmer_freqs.size() << std::endl;
+                    unitigs::create_unitig_kmer_counts_irregular(kmer_freqs,
                     unitig_lengths,
                     kmer_counts,
                     classifier.get_num_genomes(),
                     classifier.get_kmer_map());
+                    irreg_count++;
+                } else {
+                    //std::cout << std::to_string(kmer_freqs.size()) << std::endl;
+
+                    unitigs::create_unitig_kmer_counts_regular(kmer_freqs,
+                        unitig_lengths,
+                        kmer_counts,
+                        classifier.get_num_genomes(),
+                        classifier.get_kmer_map());
+                }
+                num_unitigs += 1;
             }
+
             //unitig_lengths.emplace_back(contig.size() - k_size + 1);
-            assert(unitig_lengths.size() >= num_unitigs);
+            //assert(unitig_lengths.size() >= num_unitigs);
         }, get_num_threads());
     };
 

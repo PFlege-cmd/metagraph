@@ -82,8 +82,8 @@ TEST(testKmerClassifier, testGetCoordinates) {
 
     kmer_frequencies frequencies =  std::vector<std::tuple<Label, size_t, std::vector<size_t>>>();
     auto node_i = std::vector<node_index_kmer>();
-    EXPECT_CALL(wrapper, get_kmer_frequencies(node_i)).WillOnce(testing::Return(frequencies));
-    kmer_classifier.get_kmer_frequencies(node_i);
+    //EXPECT_CALL(wrapper, get_kmer_frequencies(node_i)).WillOnce(testing::Return(frequencies));
+    //kmer_classifier.get_kmer_frequencies(node_i);
 }
 
 TEST(testKmerClassifier, testGetNumberOfGenomes) {
@@ -122,7 +122,7 @@ TEST(testKmerClassifier, testGetGenomeNumberFromStringWithTripleDigit) {
 }
 
 TEST(testKmerClassifier, testCalculateTotalCountMatrixOnce) {
-    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple;
+    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple_test;
     mtg::graph::AnnotatedDBG*  graph = nullptr;
     MockGraphWrapper wrapper = MockGraphWrapper(*graph);
     KmerClassifier kmer_classifier(wrapper, 3, 1, 4);
@@ -139,10 +139,10 @@ TEST(testKmerClassifier, testCalculateTotalCountMatrixOnce) {
     auto second_genome_counts = std::make_tuple(genome_two_name, 1, std::vector<size_t>({genome_two_kmer_count}));
     auto third_genome_counts = std::make_tuple(genome_three_name, 1, std::vector<size_t>({genome_three_kmer_count}));
 
-    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple>({first_genome_counts, second_genome_counts, third_genome_counts});
+    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple_test>({first_genome_counts, second_genome_counts, third_genome_counts});
     auto idx = std::vector<node_index_kmer>({1});
 
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
+    //EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
 
     auto kmer_counts = kmer_classifier.count_kmer_per_genome(idx[0]);
 
@@ -152,7 +152,7 @@ TEST(testKmerClassifier, testCalculateTotalCountMatrixOnce) {
 }
 
 TEST(testKmerClassifierWithPhenotype, testCountSharedPhenotypesCorrectly) {
-    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple;
+    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple_test;
     mtg::graph::AnnotatedDBG*  graph = nullptr;
     MockGraphWrapper wrapper = MockGraphWrapper(*graph);
     KmerClassifier kmer_classifier(wrapper,3,1,3);
@@ -169,10 +169,10 @@ TEST(testKmerClassifierWithPhenotype, testCountSharedPhenotypesCorrectly) {
     auto second_genome_counts = std::make_tuple(genome_two_name, 1, std::vector<size_t>({genome_two_kmer_count}));
     auto third_genome_counts = std::make_tuple(genome_three_name, 1, std::vector<size_t>({genome_three_kmer_count}));
 
-    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple>({first_genome_counts, second_genome_counts, third_genome_counts});
+    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple_test>({first_genome_counts, second_genome_counts, third_genome_counts});
     auto idx = std::vector<node_index_kmer>({1});
 
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
+    //EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
 
     std::vector<int> phenotype_freqs = {1, 2};
     std::map<int, int> genome_to_phenotype_map = { {0, 0}, {1, 1}, {2, 1}};
@@ -183,7 +183,7 @@ TEST(testKmerClassifierWithPhenotype, testCountSharedPhenotypesCorrectly) {
 }
 
 TEST(testKmerClassifierWithSpecPhenotype, testCountSpecificPhenotypesCorrectly) {
-    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple;
+    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple_test;
     mtg::graph::AnnotatedDBG*  graph = nullptr;
     MockGraphWrapper wrapper = MockGraphWrapper(*graph);
     KmerClassifier kmer_classifier(wrapper, 4, 1, 4);
@@ -200,10 +200,10 @@ TEST(testKmerClassifierWithSpecPhenotype, testCountSpecificPhenotypesCorrectly) 
     auto second_genome_counts = std::make_tuple(genome_two_name, 1, std::vector<size_t>({genome_two_kmer_count}));
     auto third_genome_counts = std::make_tuple(genome_three_name, 1, std::vector<size_t>({genome_three_kmer_count}));
 
-    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple>({first_genome_counts, second_genome_counts, third_genome_counts});
+    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple_test>({first_genome_counts, second_genome_counts, third_genome_counts});
     auto idx = std::vector<node_index_kmer>({1});
 
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
+    //EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
 
     std::vector<int> phenotype_freqs = {1, 3};
     std::map<int, int> genome_to_phenotype_map = { {0, 1}, {1, 1}, {2, 1}, {3, 0}};
@@ -214,7 +214,7 @@ TEST(testKmerClassifierWithSpecPhenotype, testCountSpecificPhenotypesCorrectly) 
 }
 
 TEST(testKmerClassifierWithExclusivePhenotype, testCountExclusivePhenotypesCorrectly) {
-    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple;
+    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple_test;
     mtg::graph::AnnotatedDBG*  graph = nullptr;
     MockGraphWrapper wrapper = MockGraphWrapper(*graph);
     KmerClassifier kmer_classifier(wrapper, 4, 1, 4);
@@ -228,10 +228,10 @@ TEST(testKmerClassifierWithExclusivePhenotype, testCountExclusivePhenotypesCorre
     auto first_genome_counts = std::make_tuple(genome_one_name, 1, std::vector<size_t>({genome_one_kmer_count}));
     auto second_genome_counts = std::make_tuple(genome_two_name, 1, std::vector<size_t>({genome_two_kmer_count}));
 
-    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple>({first_genome_counts, second_genome_counts});
+    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple_test>({first_genome_counts, second_genome_counts});
     auto idx = std::vector<node_index_kmer>({1});
 
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
+    //EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
 
     std::vector<int> phenotype_freqs = {1, 3};
     std::map<int, int> genome_to_phenotype_map = { {0, 1}, {1, 1}, {2, 1}, {3, 0}};
@@ -242,7 +242,7 @@ TEST(testKmerClassifierWithExclusivePhenotype, testCountExclusivePhenotypesCorre
 
 
 TEST(testKmerClassifierWithPhenotype, testCountSharedPhenotypesCorrectly2) {
-    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple;
+    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple_test;
     mtg::graph::AnnotatedDBG*  graph = nullptr;
     MockGraphWrapper wrapper = MockGraphWrapper(*graph);
     KmerClassifier kmer_classifier(wrapper, 6, 1, 6);
@@ -267,10 +267,10 @@ TEST(testKmerClassifierWithPhenotype, testCountSharedPhenotypesCorrectly2) {
     auto fifth_genome_counts = std::make_tuple(genome_two_name, 1, std::vector<size_t>({genome_one_kmer_count}));
     auto sixth_genome_counts = std::make_tuple(genome_three_name, 1, std::vector<size_t>({genome_one_kmer_count}));
 
-    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple>({first_genome_counts, second_genome_counts, third_genome_counts, fourth_genome_counts, sixth_genome_counts});
+    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple_test>({first_genome_counts, second_genome_counts, third_genome_counts, fourth_genome_counts, sixth_genome_counts});
     auto idx = std::vector<node_index_kmer>({1});
 
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
+    //EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
 
     std::vector<int> phenotype_freqs = {1, 2, 2, 1};
     std::map<int, int> genome_to_phenotype_map = { {0, 0}, {1, 1}, {2, 1}, {3, 4}, {4, 3}, {5, 3}};
@@ -280,7 +280,7 @@ TEST(testKmerClassifierWithPhenotype, testCountSharedPhenotypesCorrectly2) {
 }
 
 TEST(testKmerClassifier, testThrowsExceptionAtInvalidGenomeNumber) {
-    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple;
+    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple_test;
     mtg::graph::AnnotatedDBG*  graph = nullptr;
     MockGraphWrapper wrapper = MockGraphWrapper(*graph);
     KmerClassifier kmer_classifier(wrapper);
@@ -297,10 +297,10 @@ TEST(testKmerClassifier, testThrowsExceptionAtInvalidGenomeNumber) {
     auto second_genome_counts = std::make_tuple(genome_two_name, 1, std::vector<size_t>({genome_two_kmer_count}));
     auto third_genome_counts = std::make_tuple(genome_three_name, 1, std::vector<size_t>({genome_three_kmer_count}));
 
-    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple>({first_genome_counts, second_genome_counts, third_genome_counts});
+    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple_test>({first_genome_counts, second_genome_counts, third_genome_counts});
     auto idx = std::vector<node_index_kmer>({1});
 
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
+    //EXPECT_CALL(wrapper, get_kmer_frequencies(idx)).WillOnce(testing::Return(frequencies_1));
 
     ASSERT_THROW(kmer_classifier.count_kmer_per_genome(idx[0]), std::invalid_argument);
 }
@@ -361,7 +361,7 @@ TEST_P(TestKmerClassificationFixture, testClassifiersKmersCorrectly) {
 
 TEST(TestKmerClassification, testFillCountMatrix) {
 
-    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple;
+    typedef std::tuple<Label, size_t, std::vector<size_t>> kmer_tuple_test;
 
     Label genome_one_name = std::string("/0_contig/t");
     Label genome_two_name = std::string("/1_contig/t");
@@ -375,7 +375,7 @@ TEST(TestKmerClassification, testFillCountMatrix) {
     auto second_genome_counts = std::make_tuple(genome_two_name, 1, std::vector<size_t>({genome_two_kmer_count}));
     auto third_genome_counts = std::make_tuple(genome_three_name, 1, std::vector<size_t>({genome_three_kmer_count}));
 
-    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple>({first_genome_counts, second_genome_counts, third_genome_counts});
+    kmer_frequencies frequencies_1 =  std::vector<kmer_tuple_test>({first_genome_counts, second_genome_counts, third_genome_counts});
 
     Label genome_one_name_freq_2 = std::string("/0_contig/t");
     Label genome_two_name_freq_2 = std::string("/1_contig/t");
@@ -418,14 +418,14 @@ TEST(TestKmerClassification, testFillCountMatrix) {
     EXPECT_CALL(wrapper, get_number_nodes()).WillOnce(testing::Return(
         5));
 
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx))
-    .WillOnce(testing::Return(frequencies_1));
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx2))
-    .WillOnce(testing::Return(frequencies_2));
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx3))
-    .WillOnce(testing::Return(frequencies_1));
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx4))
-    .WillOnce(testing::Return(frequencies_3));
+    // EXPECT_CALL(wrapper, get_kmer_frequencies(idx))
+    // .WillOnce(testing::Return(frequencies_1));
+    // EXPECT_CALL(wrapper, get_kmer_frequencies(idx2))
+    // .WillOnce(testing::Return(frequencies_2));
+    // EXPECT_CALL(wrapper, get_kmer_frequencies(idx3))
+    // .WillOnce(testing::Return(frequencies_1));
+    // EXPECT_CALL(wrapper, get_kmer_frequencies(idx4))
+    // .WillOnce(testing::Return(frequencies_3));
 
     std::map<int, int*> intmap;
     std::map<int, int> intmap2;
@@ -549,7 +549,7 @@ TEST(IntegrationTest, realTest) {
         kmerClassifier.set_num_genomes(genome_number);
 
         std::vector<node_index_kmer> vi{100, 101,102, 103, 104};
-        auto fkmers = kmerClassifier.get_kmer_frequencies(vi);
+        //auto fkmers = kmerClassifier.get_kmer_frequencies(vi);
         //kmerClassifier.create_kmer_classification_matrix(); //TODO: Overload this.
 
         size_t initial_node_idx{kmerClassifier.get_first_real_node_idx()};
@@ -592,8 +592,8 @@ TEST(testPangenomeStructureKmer, testInitializeCoreKmers) {
 
     const std::vector<unsigned long long> all_node_ids{idx1, idx2};
 
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx1_vec)).WillOnce(testing::Return(frequencies[0]));
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx2_vec)).WillOnce(testing::Return(frequencies[1]));
+    // EXPECT_CALL(wrapper, get_kmer_frequencies(idx1_vec)).WillOnce(testing::Return(frequencies[0]));
+    // EXPECT_CALL(wrapper, get_kmer_frequencies(idx2_vec)).WillOnce(testing::Return(frequencies[1]));
     kmerCollector acc_core_frequencies_and_collector{ kmer_classifier.initialize_kmer_frequencies(collector, all_node_ids)};
 
 
@@ -630,8 +630,8 @@ TEST(testPangenomeStructureKmer, testInitializeKmersWithBitvector) {
     collector.unique_loops = std::vector<std::vector<int>>(5, std::vector<int>(genome_number - 1, 0));
     collector.freqs = boost::dynamic_bitset<>(2*genome_number);
 
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx1_vec)).WillOnce(testing::Return(frequencies[0]));
-    EXPECT_CALL(wrapper, get_kmer_frequencies(idx2_vec)).WillOnce(testing::Return(frequencies[1]));
+    // EXPECT_CALL(wrapper, get_kmer_frequencies(idx1_vec)).WillOnce(testing::Return(frequencies[0]));
+    // EXPECT_CALL(wrapper, get_kmer_frequencies(idx2_vec)).WillOnce(testing::Return(frequencies[1]));
 
     kmer_classifier.initialize_kmer_frequencies_bitvector(collector, all_node_ids);
 

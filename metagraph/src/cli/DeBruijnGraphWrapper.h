@@ -15,20 +15,21 @@ class DeBruijnGraphWrapper : public GraphWrapper {
     typedef std::tuple<Label, size_t, genomeCoordinateVector> genomeCoordinateTriple;
     explicit DeBruijnGraphWrapper(mtg::graph::AnnotatedDBG &graph);
     ~DeBruijnGraphWrapper();
-    long retrieveAnchorCoordinates(std::string anchor_sequence,
-                                   long anchor_position,
-                                   std::string genome_name) override;
-    uint64_t retrieveAnchorId(std::string anchor_sequence) override;
-    std::string get_sequence_for_coords(std::string genome,
-                                        unsigned long long start,
-                                        unsigned long long end,
-                                        node_index start_index) override;
-    uint64_t get_first_node_of_coord_range(uint64_t anchor_index, long long start_anchor, std::string genome_name, long long start_sequence) override;
+    // long retrieveAnchorCoordinates(std::string anchor_sequence,
+    //                                long anchor_position,
+    //                                std::string genome_name) override;
+    // uint64_t retrieveAnchorId(std::string anchor_sequence) override;
+    // std::string get_sequence_for_coords(std::string genome,
+    //                                     unsigned long long start,
+    //                                     unsigned long long end,
+    //                                     node_index start_index) override;
+    // uint64_t get_first_node_of_coord_range(uint64_t anchor_index, long long start_anchor, std::string genome_name, long long start_sequence) override;
 
     unsigned long long get_number_nodes() override;
 
-    kmer_frequencies get_kmer_frequencies(std::vector<node_index> nodes) override;
-    kmer_frequencies get_kmer_frequencies(std::string_view kmers) override;
+    //kmer_frequencies get_kmer_frequencies(std::vector<node_index> nodes) override;
+    std::vector<std::tuple<mtg::graph::AnnotatedSequenceGraph::Label, size_t, std::vector<size_t>>>
+    get_kmer_frequencies(std::string_view kmers) override;
     int get_num_genomes() const override;
     std::vector<GraphWrapper::genomeCoordinateTriple> get_kmer_coordinates(std::string_view& kmer) override;
     [[nodiscard]] size_t get_K() const override;

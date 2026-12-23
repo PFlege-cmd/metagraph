@@ -4,7 +4,6 @@
 
 #ifndef METAGRAPH_FILE_COORDINATES_H
 #define METAGRAPH_FILE_COORDINATES_H
-#include "asio/local/detail/endpoint.hpp"
 
 
 #include <filesystem>

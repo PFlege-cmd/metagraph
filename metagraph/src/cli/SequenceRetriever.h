@@ -22,7 +22,7 @@ class SequenceRetriever {
 
 
     private:
-        GraphWrapper& mWrapper;
+        //GraphWrapper& mWrapper;
         std::string mGenome;
         long long mAnchor_position;
         long long mSequenceStart;

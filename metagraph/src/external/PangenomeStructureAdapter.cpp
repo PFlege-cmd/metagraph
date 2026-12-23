@@ -144,7 +144,7 @@ extern "C" {
      boost::dynamic_bitset<> bs(kmerClassifier.get_num_genomes()*numb_nodes);
         //mtg::cli::clean_graph(config.get());
 
-     std::vector<std::vector<int>> kmer_counts{};
+     std::vector<std::vector<size_t>> kmer_counts{};
      unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
      //unitigs::extract_presence_absence_unitigs(config.get(), wrapper, kmerClassifier, genome_to_idx_map, kmer_types, unitig_lengths, bs);
 

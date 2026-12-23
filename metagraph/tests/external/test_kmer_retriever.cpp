@@ -2,12 +2,10 @@
 
 #include "mock_matrix_entry.h"
 #include "mock_matrix_entry_factory.h"
-#include "asio/error.hpp"
 #include "cli/DeBruijnGraphWrapper.h"
 #include "cli/graph_glue.hpp"
 #include "external/CoordinateRetriever.h"
 #include "external/GenomeCoordinate.h"
-#include "external/GenomeCoordinateFactory.h"
 #include "external/KmerClassifier.hpp"
 
 

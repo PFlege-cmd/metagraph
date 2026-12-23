@@ -1,8 +1,11 @@
 #include "query.hpp"
 
+#include <exception>
+#include <iterator>
 #include <mutex>
 #include <sstream>
 
+#include <omp.h>
 #include <ips4o.hpp>
 
 #include "common/logger.hpp"
@@ -20,6 +23,7 @@
 #include "config/config.hpp"
 #include "load/load_graph.hpp"
 #include "load/load_annotated_graph.hpp"
+#include "graph/alignment/score_kmer_presence_mask.hpp"
 #include "cli/align.hpp"
 #include "cli/graph_glue.hpp"
 
@@ -28,7 +32,7 @@ namespace mtg {
 namespace cli {
 
 const bool kPrefilterWithBloom = true;
-const char ALIGNED_SEQ_HEADER_FORMAT[] = "{}:{}:{}:{}";
+constexpr char ALIGNED_SEQ_HEADER_FORMAT[] = "{}:{}:{}:{}";
 
 using namespace mtg::graph;
 using namespace mtg::annot::matrix;
@@ -50,6 +54,42 @@ std::string get_range(const std::tuple<uint64_t, uint64_t, uint64_t> &range) {
     }
 }
 
+using Range = std::tuple<uint64_t, uint64_t, uint64_t>;
+
+// Process the coordinates |coords| of query position |i| in collapse_coord_ranges: extend
+// the open |ranges| they continue, write out those they end and open one for each other
+void collapse_position(size_t i,
+                       const SmallVector<uint64_t> &coords,
+                       std::vector<Range> &ranges,
+                       std::vector<Range> &next_ranges,
+                       std::vector<std::string> &range_strings) {
+    assert(std::is_sorted(coords.begin(), coords.end()));
+
+    size_t j = 0;
+    next_ranges.resize(0);
+
+    for (uint64_t coord : coords) {
+        while (j < ranges.size() && std::get<2>(ranges[j]) + 1 < coord) {
+            // end of range
+            range_strings.push_back(get_range(ranges[j++]));
+        }
+
+        if (j < ranges.size() && std::get<2>(ranges[j]) + 1 == coord) {
+            // extend range
+            next_ranges.push_back(ranges[j++]);
+            std::get<2>(next_ranges.back())++;
+        } else {
+            // start new range
+            next_ranges.emplace_back(i, coord, coord);
+        }
+    }
+    while (j < ranges.size()) {
+        range_strings.push_back(get_range(ranges[j++]));
+    }
+
+    ranges.swap(next_ranges);
+}
+
 /**
  * Given a vector of kmer label matched coordinates, collapse continuous ranges of coordinates
  * to start-end tuples.
@@ -60,47 +100,56 @@ std::string get_range(const std::tuple<uint64_t, uint64_t, uint64_t> &range) {
  */
 std::vector<std::string>
 collapse_coord_ranges(const std::vector<SmallVector<uint64_t>> &tuples) {
-    // Build output
+    return collapse_coord_ranges(graph::PositionCoords(tuples));
+}
+
+std::vector<std::string>
+collapse_coord_ranges(const graph::PositionCoords &coords) {
     std::vector<std::string> range_strings;
+    std::vector<Range> ranges;
+    std::vector<Range> next_ranges;
+    const SmallVector<uint64_t> none;
 
-    // Keep track of the ranges: start position, first coord, last coord
-    std::vector<std::tuple<uint64_t, uint64_t, uint64_t>> ranges;
-    std::vector<std::tuple<uint64_t, uint64_t, uint64_t>> next_ranges;
+    size_t next = 0;
+    coords.call_positions([&](size_t i, const SmallVector<uint64_t> &position_coords) {
+        // a position without coordinates ends all open ranges (the positions after it
+        // find none open)
+        if (i > next)
+            collapse_position(next, none, ranges, next_ranges, range_strings);
+        collapse_position(i, position_coords, ranges, next_ranges, range_strings);
+        next = i + 1;
+    });
 
-    for (size_t i = 0; i < tuples.size(); ++i) {
-        const auto &coords = tuples[i];
-        assert(std::is_sorted(coords.begin(), coords.end()));
-
-        size_t j = 0;
-        next_ranges.resize(0);
-
-        for (uint64_t coord : coords) {
-            while (j < ranges.size() && std::get<2>(ranges[j]) + 1 < coord) {
-                // end of range
-                range_strings.push_back(get_range(ranges[j++]));
-            }
-
-            if (j < ranges.size() && std::get<2>(ranges[j]) + 1 == coord) {
-                // extend range
-                next_ranges.push_back(ranges[j++]);
-                std::get<2>(next_ranges.back())++;
-            } else {
-                // start new range
-                next_ranges.emplace_back(i, coord, coord);
-            }
-        }
-        while (j < ranges.size()) {
-            range_strings.push_back(get_range(ranges[j++]));
-        }
-
-        ranges.swap(next_ranges);
-    }
-
+    // the positions without coordinates after the last one end the ranges as the end does
     for (const auto &range : ranges) {
         range_strings.push_back(get_range(range));
     }
 
     return range_strings;
+}
+
+// Append the run [first, end) of the count |value| to |out|
+void append_count_run(std::string &out, size_t first, size_t end, size_t value) {
+    if (end == first + 1) {
+        fmt::format_to(std::back_inserter(out), "{}={}", first, value);
+    } else {
+        fmt::format_to(std::back_inserter(out), "{}-{}={}", first, end - 1, value);
+    }
+}
+
+std::vector<std::string> count_run_strings(const graph::CountRuns &counts) {
+    std::vector<std::string> run_strings;
+    counts.call_runs([&](size_t first, size_t end, size_t value) {
+        append_count_run(run_strings.emplace_back(), first, end, value);
+    });
+    return run_strings;
+}
+
+// score_kmer_presence_mask of the mask, from its runs
+int32_t presence_mask_score(size_t k, const graph::PresenceRuns &mask) {
+    return align::score_kmer_presence_mask(k, mask.size(), [&](const auto &callback) {
+        mask.call_runs(callback);
+    });
 }
 
 
@@ -144,7 +193,7 @@ Json::Value get_label_as_json(const std::string &label) {
     std::vector<std::string> label_parts = utils::split_string(label, ";");
 
     // First field is always the sample
-    label_root["sample"] = label_parts[0];
+    label_root[SeqSearchResult::LABEL_SAMPLE_FIELD] = label_parts[0];
 
     // Fill properties if existant
     Json::Value properties = Json::objectValue;
@@ -165,8 +214,8 @@ Json::Value get_label_as_json(const std::string &label) {
 }
 
 
-Json::Value SeqSearchResult::to_json(bool verbose_output,
-                                     const graph::AnnotatedDBG &anno_graph) const {
+
+Json::Value SeqSearchResult::to_json(bool verbose_output, size_t k) const {
     Json::Value root;
 
     // Add seq information
@@ -201,14 +250,17 @@ Json::Value SeqSearchResult::to_json(bool verbose_output,
         }
     } else if (const auto *v = std::get_if<LabelSigVec>(&result_)) {
         // Count signatures
-        for (const auto &[label, kmer_presence_mask] : *v) {
+        for (const auto &[label, count, kmer_presence_mask] : *v) {
             Json::Value &label_obj = root["results"].append(get_label_as_json(label));
             // Store the presence mask and score in a separate object
             Json::Value &sig_obj = (label_obj[SIGNATURE_FIELD] = Json::objectValue);
-            sig_obj["presence_mask"] = Json::Value(sdsl::util::to_string(kmer_presence_mask));
-            sig_obj["score"] = Json::Value(anno_graph.score_kmer_presence_mask(kmer_presence_mask));
+            // the full mask only with verbose output (one character per k-mer)
+            sig_obj["presence_mask"] = Json::Value(verbose_output
+                ? sdsl::util::to_string(kmer_presence_mask.to_dense())
+                : encode_presence_mask(kmer_presence_mask));
+            sig_obj["score"] = Json::Value(presence_mask_score(k, kmer_presence_mask));
             // Add kmer_counts calculated using bitmask
-            label_obj[KMER_COUNT_FIELD] = Json::Value(sdsl::util::cnt_one_bits(kmer_presence_mask));
+            label_obj[KMER_COUNT_FIELD] = static_cast<Json::Int64>(count);
         }
     } else if (const auto *v = std::get_if<LabelCountAbundancesVec>(&result_)) {
         // k-mer counts (or quantiles)
@@ -216,54 +268,52 @@ Json::Value SeqSearchResult::to_json(bool verbose_output,
             assert(abundances.size());
             Json::Value &label_obj = root["results"].append(get_label_as_json(label));
             label_obj[KMER_COUNT_FIELD] = static_cast<Json::Int64>(count);
-            Json::Value &counts_array = (label_obj[KMER_ABUNDANCE_FIELD] = Json::arrayValue);
             if (verbose_output) {
-                for (size_t c : abundances) {
-                    counts_array.append(static_cast<Json::Int64>(c));
-                }
+                label_obj[KMER_ABUNDANCE_FIELD]
+                    = fmt::format("{}", fmt::join(abundances.to_dense(), ":"));
             } else {
-                std::pair<size_t, size_t> last(0, abundances.at(0));
-                for (size_t i = 1; i <= abundances.size(); ++i) {
-                    if (i < abundances.size() && abundances[i] == last.second)
-                        continue; // extend run
-
-                    // end of run
-                    if (last.second) {
-                        if (i == last.first + 1) {
-                            counts_array.append(fmt::format("{}={}", last.first, last.second));
-                        } else {
-                            counts_array.append(fmt::format("{}-{}={}", last.first, i - 1, last.second));
-                        }
-                    }
-
-                    // start new run
-                    if (i < abundances.size()) {
-                        last.first = i;
-                        last.second = abundances[i];
-                    }
-                }
+                label_obj[KMER_ABUNDANCE_FIELD]
+                    = fmt::format("{}", fmt::join(count_run_strings(abundances), ":"));
             }
         }
     } else {
         // Kmer coordinates
-        for (const auto &[label, count, tuples] : std::get<LabelCountCoordsVec>(result_)) {
+        for (const auto &[label, count, tuples, num_kmers_in_target]
+                : std::get<LabelCountCoordsVec>(result_)) {
             Json::Value &label_obj = root["results"].append(get_label_as_json(label));
             label_obj[KMER_COUNT_FIELD] = static_cast<Json::Int64>(count);
-            Json::Value &coord_array = (label_obj[KMER_COORDINATE_FIELD] = Json::arrayValue);
-
-            // Each tuple is represented as a folly::SmallVector<uint64_t> instance
+            if (num_kmers_in_target) {
+                label_obj[KMERS_IN_TARGET_FIELD]
+                    = static_cast<Json::Int64>(num_kmers_in_target);
+            }
             if (verbose_output) {
-                for (const auto &coords : tuples) {
-                    coord_array.append(fmt::format("{}", fmt::join(coords, ",")));
+                std::vector<std::string> segments;
+                segments.reserve(tuples.size());
+                for (const auto &coords : tuples.to_dense()) {
+                    segments.push_back(fmt::format("{}", fmt::join(coords, ",")));
                 }
+                label_obj[KMER_COORDINATE_FIELD]
+                    = fmt::format("{}", fmt::join(segments, ":"));
             } else {
-                for (const auto &range : collapse_coord_ranges(tuples)) {
-                    coord_array.append(range);
-                }
+                label_obj[KMER_COORDINATE_FIELD]
+                    = fmt::format("{}", fmt::join(collapse_coord_ranges(tuples), ":"));
             }
         }
     }
 
+    if (cut_) {
+        Json::Value cut(Json::objectValue);
+        for (const char *tag : {"graph", "pair_id", "index_fp"})
+            cut[tag] = Json::nullValue;
+        cut["matched"] = Json::UInt64(cut_->matched);
+        cut["returned"] = Json::UInt64(cut_->returned);
+        cut["complete"] = cut_->returned == cut_->matched;
+        cut["nth_score"] = cut_->nth_score ? Json::Value(Json::UInt64(*cut_->nth_score)) : Json::nullValue;
+        cut["tied"] = Json::UInt64(cut_->tied);
+        cut["tied_returned"] = Json::UInt64(cut_->tied_returned);
+        root["cuts"] = Json::Value(Json::arrayValue);
+        root["cuts"].append(std::move(cut));
+    }
     return root;
 }
 
@@ -271,7 +321,7 @@ Json::Value SeqSearchResult::to_json(bool verbose_output,
 std::string SeqSearchResult::to_string(const std::string delimiter,
                                        bool suppress_unlabeled,
                                        bool verbose_output,
-                                       const graph::AnnotatedDBG &anno_graph) const {
+                                       size_t k) const {
     // Return the size of the result type vector using std::visit (ducktyping variant)
     // If empty and unlabeled sequences are supressed then return empty string
     if (suppress_unlabeled && !std::visit([] (auto&& vec) { return vec.size(); }, result_))
@@ -302,48 +352,38 @@ std::string SeqSearchResult::to_string(const std::string delimiter,
         }
     } else if (const auto *v = std::get_if<LabelSigVec>(&result_)) {
         // Count signatures
-        for (const auto &[label, kmer_presence_mask] : *v) {
+        for (const auto &[label, count, kmer_presence_mask] : *v) {
             output += fmt::format("\t<{}>:{}:{}:{}", label,
-                                  sdsl::util::cnt_one_bits(kmer_presence_mask),
-                                  sdsl::util::to_string(kmer_presence_mask),
-                                  anno_graph.score_kmer_presence_mask(kmer_presence_mask));
+                                  count,
+                                  verbose_output
+                                      ? sdsl::util::to_string(kmer_presence_mask.to_dense())
+                                      : encode_presence_mask(kmer_presence_mask),
+                                  presence_mask_score(k, kmer_presence_mask));
         }
     } else if (const auto *v = std::get_if<LabelCountAbundancesVec>(&result_)) {
         // k-mer counts (or quantiles)
         for (const auto &[label, count, abundances] : *v) {
             output += "\t<" + label + ">";
             if (verbose_output) {
-                output += fmt::format(":{}", fmt::join(abundances, ":"));
+                output += fmt::format(":{}", fmt::join(abundances.to_dense(), ":"));
             } else {
-                std::pair<size_t, size_t> last(0, abundances.at(0));
-                for (size_t i = 1; i <= abundances.size(); ++i) {
-                    if (i < abundances.size() && abundances[i] == last.second)
-                        continue; // extend run
-
-                    // end of run
-                    if (last.second) {
-                        if (i == last.first + 1) {
-                            output += fmt::format(":{}={}", last.first, last.second);
-                        } else {
-                            output += fmt::format(":{}-{}={}", last.first, i - 1, last.second);
-                        }
-                    }
-
-                    // start new run
-                    if (i < abundances.size()) {
-                        last.first = i;
-                        last.second = abundances[i];
-                    }
-                }
+                abundances.call_runs([&](size_t first, size_t end, size_t value) {
+                    output += ':';
+                    append_count_run(output, first, end, value);
+                });
             }
         }
     } else {
         // Kmer coordinates
-        for (const auto &[label, count, tuples] : std::get<LabelCountCoordsVec>(result_)) {
+        for (const auto &[label, count, tuples, num_kmers_in_target]
+                : std::get<LabelCountCoordsVec>(result_)) {
             output += "\t<" + label + ">";
+            if (num_kmers_in_target) {
+                output += fmt::format("/{}", num_kmers_in_target);
+            }
 
             if (verbose_output) {
-                for (const auto &coords : tuples) {
+                for (const auto &coords : tuples.to_dense()) {
                     output += fmt::format(":{}", fmt::join(coords, ","));
                 }
             } else {
@@ -356,14 +396,15 @@ std::string SeqSearchResult::to_string(const std::string delimiter,
 }
 
 
-SeqSearchResult QueryExecutor::execute_query(QuerySequence&& sequence,
-                                             QueryMode query_mode,
-                                             size_t num_top_labels,
-                                             double discovery_fraction,
-                                             double presence_fraction,
-                                             const graph::AnnotatedDBG &anno_graph) {
+SeqSearchResult execute_query(QuerySequence&& sequence,
+                              QueryMode query_mode,
+                              size_t num_top_labels,
+                              double discovery_fraction,
+                              double presence_fraction,
+                              const graph::AnnotatedDBG &anno_graph) {
     // Perform a different action depending on the type (specified by config flags)
     SeqSearchResult::result_type result;
+    graph::SearchCut cut;
 
     switch (query_mode) {
         case SIGNATURE: {
@@ -371,7 +412,7 @@ SeqSearchResult QueryExecutor::execute_query(QuerySequence&& sequence,
             result = anno_graph.get_top_label_signatures(sequence.sequence,
                                                          num_top_labels,
                                                          discovery_fraction,
-                                                         presence_fraction);
+                                                         presence_fraction, nullptr, true, &cut);
             break;
         }
         case COORDS: {
@@ -379,7 +420,7 @@ SeqSearchResult QueryExecutor::execute_query(QuerySequence&& sequence,
             result = anno_graph.get_kmer_coordinates(sequence.sequence,
                                                      num_top_labels,
                                                      discovery_fraction,
-                                                     presence_fraction);
+                                                     presence_fraction, &cut);
             break;
         }
         case COUNTS: {
@@ -387,7 +428,7 @@ SeqSearchResult QueryExecutor::execute_query(QuerySequence&& sequence,
             result = anno_graph.get_kmer_counts(sequence.sequence,
                                                 num_top_labels,
                                                 discovery_fraction,
-                                                presence_fraction);
+                                                presence_fraction, &cut);
             break;
         }
         case MATCHES: {
@@ -396,7 +437,7 @@ SeqSearchResult QueryExecutor::execute_query(QuerySequence&& sequence,
                                                num_top_labels,
                                                discovery_fraction,
                                                presence_fraction,
-                                               false);
+                                               false, &cut);
             break;
         }
         case COUNTS_SUM: {
@@ -418,7 +459,9 @@ SeqSearchResult QueryExecutor::execute_query(QuerySequence&& sequence,
     }
 
     // Create seq search instance and move sequence into it
-    return SeqSearchResult(std::move(sequence), std::move(result));
+    return SeqSearchResult(std::move(sequence), std::move(result), {},
+                           query_mode == LABELS || query_mode == COUNTS_SUM
+                               ? std::nullopt : std::optional<graph::SearchCut>(cut));
 }
 
 void call_suffix_match_sequences(const DBGSuccinct &dbg_succ,
@@ -483,9 +526,9 @@ void call_hull_sequences(const DeBruijnGraph &full_dbg,
     kmer.erase(kmer.begin());
     kmer.push_back('$');
     std::vector<HullPathContext> paths_to_extend;
-    full_dbg.call_outgoing_kmers(node, [&](node_index next_node, char c) {
+    for (auto [next_node, c] : full_dbg.outgoing_kmers(node)) {
         if (c == '$')
-            return;
+            continue;
 
         kmer.back() = c;
         assert(full_dbg.kmer_to_node(kmer) == next_node);
@@ -499,7 +542,7 @@ void call_hull_sequences(const DeBruijnGraph &full_dbg,
         } else {
             callback(kmer, std::vector<node_index>{ next_node });
         }
-    });
+    }
 
     while (paths_to_extend.size()) {
         HullPathContext hull_path = std::move(paths_to_extend.back());
@@ -514,13 +557,13 @@ void call_hull_sequences(const DeBruijnGraph &full_dbg,
 
         bool extend = true;
         while (extend && full_dbg.has_single_outgoing(path.back())) {
-            full_dbg.call_outgoing_kmers(path.back(), [&](auto node, char c) {
+            for (auto [node, c] : full_dbg.outgoing_kmers(path.back())) {
                 if (c == '$')
-                    return;
+                    continue;
 
                 path.push_back(node);
                 seq.push_back(c);
-            });
+            }
             depth++;
             extend = continue_traversal(seq, path.back(), depth, fork_count);
         }
@@ -542,9 +585,9 @@ void call_hull_sequences(const DeBruijnGraph &full_dbg,
         seq.push_back('$');
 
         // schedule further traversals
-        full_dbg.call_outgoing_kmers(node, [&](node_index next_node, char c) {
+        for (auto [next_node, c] : full_dbg.outgoing_kmers(node)) {
             if (c == '$')
-                return;
+                continue;
 
             seq.back() = c;
             assert(full_dbg.kmer_to_node(seq) == next_node);
@@ -558,28 +601,8 @@ void call_hull_sequences(const DeBruijnGraph &full_dbg,
             } else {
                 callback(seq, std::vector<node_index>{ next_node });
             }
-        });
-    }
-}
-
-template <typename T>
-annot::LabelEncoder<> reencode_labels(const annot::LabelEncoder<> &encoder,
-                                      std::vector<T> *rows) {
-    assert(rows);
-    annot::LabelEncoder<std::string> new_encoder;
-    tsl::hopscotch_map<size_t, size_t> old_to_new;
-    for (auto &row : *rows) {
-        for (auto &v : row) {
-            auto &j = utils::get_first(v);
-            auto [it, inserted] = old_to_new.emplace(j, new_encoder.size());
-            if (inserted)
-                new_encoder.insert_and_encode(encoder.decode(j));
-
-            assert(encoder.decode(j) == new_encoder.decode(it->second));
-            j = it->second;
         }
     }
-    return new_encoder;
 }
 
 /**
@@ -591,6 +614,7 @@ annot::LabelEncoder<> reencode_labels(const annot::LabelEncoder<> &encoder,
  * @param[in]  full_to_small    The mapping between the rows in the full matrix
  *                              and its submatrix.
  * @param[in]  num_threads      The number of threads used.
+ * @param[in]  query_mode       The query mode (determines the output annotation type)
  *
  * @return     Annotation submatrix
  */
@@ -598,8 +622,13 @@ std::unique_ptr<AnnotatedDBG::Annotator>
 slice_annotation(const AnnotatedDBG::Annotator &full_annotation,
                  uint64_t num_rows,
                  std::vector<std::pair<uint64_t, uint64_t>>&& full_to_small,
-                 size_t num_threads) {
-    if (const auto *mat = dynamic_cast<const IntMatrix *>(&full_annotation.get_matrix())) {
+                 size_t num_threads,
+                 QueryMode query_mode) {
+    // NOTE: If a new query mode is added that requires IntMatrix (integer
+    // annotation), it must be added to this condition as well.
+    if (query_mode == COUNTS || query_mode == COUNTS_SUM) {
+        const auto &mat = dynamic_cast<const IntMatrix &>(full_annotation.get_matrix());
+
         // don't break the topological order for row-diff annotation
         if (!dynamic_cast<const IRowDiff *>(&full_annotation.get_matrix())) {
             ips4o::parallel::sort(full_to_small.begin(), full_to_small.end(),
@@ -613,9 +642,7 @@ slice_annotation(const AnnotatedDBG::Annotator &full_annotation,
             row_indexes.push_back(in_full);
         }
 
-        auto slice = mat->get_row_values(row_indexes);
-
-        auto label_encoder = reencode_labels(full_annotation.get_label_encoder(), &slice);
+        auto slice = mat.get_row_values(row_indexes, num_threads);
 
         Vector<CSRMatrix::RowValues> rows(num_rows);
 
@@ -625,8 +652,8 @@ slice_annotation(const AnnotatedDBG::Annotator &full_annotation,
 
         // copy annotations from the full graph to the query graph
         return std::make_unique<annot::IntRowAnnotator>(
-            std::make_unique<CSRMatrix>(std::move(rows), label_encoder.size()),
-            std::move(label_encoder)
+            std::make_unique<CSRMatrix>(std::move(rows), full_annotation.num_labels()),
+            full_annotation.get_label_encoder().make_static_copy()
         );
     }
 
@@ -636,12 +663,14 @@ slice_annotation(const AnnotatedDBG::Annotator &full_annotation,
         row_indexes[i] = full_to_small[i].first;
     }
 
-    // get unique rows and set pointers to them in |row_indexes|
+    // One decoded row per entry; row_indexes[i] becomes an index into this vector.
+    // Row-diff matrices skip hash dedup here (see RowDiff::get_rows_dict); other
+    // matrices still return deduplicated rows with remapped indexes.
     auto unique_rows = full_annotation.get_matrix().get_rows_dict(&row_indexes, num_threads);
 
     if (unique_rows.size() >= std::numeric_limits<uint32_t>::max()) {
-        throw std::runtime_error("There must be less than 2^32 unique rows."
-                                 " Reduce the query batch size.");
+        throw std::runtime_error("A query batch must contain fewer than 2^32 - 1 annotation rows."
+                                 " Reduce --batch-size.");
     }
 
     // insert one empty row for representing unmatched rows
@@ -651,14 +680,12 @@ slice_annotation(const AnnotatedDBG::Annotator &full_annotation,
         row_ids[full_to_small[i].second] = row_indexes[i];
     }
 
-    auto label_encoder = reencode_labels(full_annotation.get_label_encoder(), &unique_rows);
-
     // copy annotations from the full graph to the query graph
     return std::make_unique<annot::UniqueRowAnnotator>(
         std::make_unique<UniqueRowBinmat>(std::move(unique_rows),
                                           std::move(row_ids),
-                                          label_encoder.size()),
-        std::move(label_encoder)
+                                          full_annotation.num_labels()),
+        full_annotation.get_label_encoder().make_static_copy()
     );
 }
 
@@ -677,7 +704,7 @@ void add_nodes_with_suffix_matches(const DBGSuccinct &full_dbg,
             assert(node == full_dbg.kmer_to_node(kmer));
 
             if (full_dbg.get_mode() == DeBruijnGraph::CANONICAL)
-                full_dbg.map_to_nodes(kmer, [&](node_index cn) { node = cn; });
+                node = *full_dbg.node_range(kmer).begin();
 
             added_nodes.emplace_back(std::move(kmer), node);
         };
@@ -726,12 +753,8 @@ void add_hull_contigs(const DeBruijnGraph &full_dbg,
         auto callback = [&](const std::string &sequence,
                             const std::vector<node_index> &path) {
             added_paths.emplace_back(sequence, path);
-            if (full_dbg.get_mode() == DeBruijnGraph::CANONICAL) {
-                added_paths.back().second.resize(0);
-                full_dbg.map_to_nodes(sequence,
-                    [&](node_index cn) { added_paths.back().second.push_back(cn); }
-                );
-            }
+            if (full_dbg.get_mode() == DeBruijnGraph::CANONICAL)
+                added_paths.back().second = map_to_nodes(full_dbg, sequence);
         };
         auto continue_traversal = [&](std::string_view seq,
                                       node_index last_node,
@@ -770,23 +793,19 @@ void add_hull_contigs(const DeBruijnGraph &full_dbg,
                 // adjacent to it.
                 std::string kmer = contig.substr(j, full_dbg.get_k());
                 // forward expansion from the incoming nodes
-                batch_graph.adjacent_incoming_nodes(batch_graph.kmer_to_node(kmer),
-                    [&](node_index next) {
-                        call_hull_sequences(full_dbg, batch_graph.get_node_sequence(next),
-                                            callback, continue_traversal);
-                    }
-                );
+                for (node_index next : batch_graph.adjacent_incoming_nodes(batch_graph.kmer_to_node(kmer))) {
+                    call_hull_sequences(full_dbg, batch_graph.get_node_sequence(next),
+                                        callback, continue_traversal);
+                }
                 if (batch_graph.get_mode() == DeBruijnGraph::CANONICAL) {
                     // In canonical graphs, (incoming to forward) is equivalent
                     // to (outgoing from rev-comp), so the following code invokes
                     // backward expansion.
                     reverse_complement(kmer);
-                    batch_graph.adjacent_incoming_nodes(batch_graph.kmer_to_node(kmer),
-                        [&](node_index next) {
-                            call_hull_sequences(full_dbg, batch_graph.get_node_sequence(next),
-                                                callback, continue_traversal);
-                        }
-                    );
+                    for (node_index next : batch_graph.adjacent_incoming_nodes(batch_graph.kmer_to_node(kmer))) {
+                        call_hull_sequences(full_dbg, batch_graph.get_node_sequence(next),
+                                            callback, continue_traversal);
+                    }
                 }
                 // TODO: For non-canonical graphs, also expand backwards from
                 //       the outgoing nodes?
@@ -837,6 +856,30 @@ void add_to_graph(Graph &graph, const Contigs &contigs, size_t k) {
     }
 }
 
+void split_contigs_for_rebalancing(size_t k,
+                                   size_t kmers_per_seq,
+                                   std::vector<std::pair<std::string, std::vector<node_index>>> *contigs) {
+    assert(k > 0);
+    assert(kmers_per_seq > 0);
+
+    std::vector<std::pair<std::string, std::vector<node_index>>> extra_contigs;
+    for (auto &[contig, path] : *contigs) {
+        assert(contig.size() >= k);
+        assert(path.empty());
+        const size_t segment_length = kmers_per_seq + k - 1;
+        const size_t orig_path_size = contig.size() - k + 1;
+        for (size_t offset = kmers_per_seq; offset < orig_path_size; offset += kmers_per_seq) {
+            extra_contigs.emplace_back(std::piecewise_construct,
+                std::forward_as_tuple(contig, offset, segment_length),
+                std::forward_as_tuple());
+        }
+        contig.resize(std::min(contig.size(), segment_length));
+    }
+    contigs->insert(contigs->end(),
+                    std::make_move_iterator(extra_contigs.begin()),
+                    std::make_move_iterator(extra_contigs.end()));
+}
+
 /**
  * Construct a de Bruijn graph from the query sequences
  * fetched in |call_sequences|.
@@ -859,12 +902,11 @@ void add_to_graph(Graph &graph, const Contigs &contigs, size_t k) {
  * 3. Extract annotation for the nodes of the query graph and return.
  */
 std::unique_ptr<AnnotatedDBG>
-construct_query_graph(const AnnotatedDBG &anno_graph,
+construct_query_graph(const DeBruijnGraph &full_dbg,
+                      const AnnotatedDBG::Annotator &full_annotation,
                       StringGenerator call_sequences,
                       size_t num_threads,
-                      const Config *config) {
-    const auto &full_dbg = anno_graph.get_graph();
-    const auto &full_annotation = anno_graph.get_annotator();
+                      const Config &config) {
     const auto *dbg_succ = dynamic_cast<const DBGSuccinct *>(&full_dbg);
 
     assert(full_dbg.get_mode() != DeBruijnGraph::PRIMARY
@@ -875,25 +917,25 @@ construct_query_graph(const AnnotatedDBG &anno_graph,
     size_t max_hull_depth = 0;
     size_t max_num_nodes_per_suffix = 1;
     double max_hull_depth_per_seq_char = 0.0;
-    if (config) {
-        if (config->alignment_min_seed_length > full_dbg.get_k()) {
+    if (config.align_sequences && config.batch_align) {
+        if (config.alignment_min_seed_length > full_dbg.get_k()) {
             logger->warn("Can't match suffixes longer than k={}."
                          " The value of k={} will be used.",
                          full_dbg.get_k(), full_dbg.get_k());
         }
-        if (config->alignment_min_seed_length
-                && config->alignment_min_seed_length < full_dbg.get_k()) {
+        if (config.alignment_min_seed_length
+                && config.alignment_min_seed_length < full_dbg.get_k()) {
             if (!dbg_succ) {
                 logger->error("Matching suffixes of k-mers only supported for DBGSuccinct");
                 exit(1);
             }
-            sub_k = config->alignment_min_seed_length;
+            sub_k = config.alignment_min_seed_length;
         }
 
-        max_hull_forks = config->max_hull_forks;
-        max_hull_depth = config->max_hull_depth;
-        max_hull_depth_per_seq_char = config->alignment_max_nodes_per_seq_char;
-        max_num_nodes_per_suffix = config->alignment_max_num_seeds_per_locus;
+        max_hull_forks = config.max_hull_forks;
+        max_hull_depth = config.max_hull_depth;
+        max_hull_depth_per_seq_char = config.alignment_max_nodes_per_seq_char;
+        max_num_nodes_per_suffix = config.alignment_max_num_seeds_per_locus;
     }
 
     Timer timer;
@@ -901,8 +943,6 @@ construct_query_graph(const AnnotatedDBG &anno_graph,
     // construct graph storing all k-mers in query
     auto graph_init = std::make_shared<DBGHashOrdered>(full_dbg.get_k());
     size_t max_input_sequence_length = 0;
-
-    logger->trace("[Query graph construction] Building the batch graph...");
 
     if (kPrefilterWithBloom && dbg_succ && sub_k == full_dbg.get_k()) {
         if (dbg_succ->get_bloom_filter())
@@ -932,9 +972,7 @@ construct_query_graph(const AnnotatedDBG &anno_graph,
         static_cast<size_t>(max_hull_depth_per_seq_char * max_input_sequence_length)
     );
 
-    logger->trace("[Query graph construction] Batch graph contains {} k-mers"
-                  " and took {} sec to construct",
-                  graph_init->num_nodes(), timer.elapsed());
+    double construction_time = timer.elapsed();
     timer.reset();
 
     // pull contigs from query graph
@@ -949,23 +987,37 @@ construct_query_graph(const AnnotatedDBG &anno_graph,
                                full_dbg.get_mode() == DeBruijnGraph::CANONICAL,
                                false);
 
-    logger->trace("[Query graph construction] Contig extraction took {} sec", timer.elapsed());
+    logger->trace("[Query graph construction] Batch graph with {} k-mers constructed in {} "
+                  "sec, contig extraction took {} sec",
+                  graph_init->num_nodes(), construction_time, timer.elapsed());
     timer.reset();
 
-    logger->trace("[Query graph construction] Mapping k-mers back to full graph...");
+    if (num_threads > 1) {
+        // Break long contigs into shorter segments for better load balancing.
+        // E.g., for k=31 and indexed node ranges with suffix length 12,
+        // the overhead will be (31-12)/640 = 3% in the worst case.
+        const size_t kMaxPathSize = 640;
+        split_contigs_for_rebalancing(graph_init->get_k(), kMaxPathSize, &contigs);
+    }
+
     // map from nodes in query graph to full graph
     std::atomic<uint64_t> num_kmers = 0;
     std::atomic<uint64_t> num_found_kmers = 0;
-    #pragma omp parallel for num_threads(num_threads)
+    assert(num_threads);
+    size_t chunk_size = get_chunk_size(contigs.size(), 1000 /* max_chunk_size */, num_threads,
+                                       true /* one_chunk_if_single_thread */,
+                                       10 /* chunks_per_thread */);
+    #pragma omp parallel for num_threads(num_threads) schedule(dynamic, chunk_size)
     for (size_t i = 0; i < contigs.size(); ++i) {
         contigs[i].second.reserve(contigs[i].first.length() - graph_init->get_k() + 1);
-        full_dbg.map_to_nodes(contigs[i].first,
-                              [&](node_index node) { contigs[i].second.push_back(node);
-                                                     num_found_kmers += node != DeBruijnGraph::npos; });
+        for (node_index node : full_dbg.node_range(contigs[i].first)) {
+            contigs[i].second.push_back(node);
+            num_found_kmers += node != DeBruijnGraph::npos;
+        }
         num_kmers += contigs[i].second.size();
     }
-    logger->trace("[Query graph construction] Contigs mapped to the full graph (found {} / {} k-mers) in {} sec",
-                  num_found_kmers, num_kmers, timer.elapsed());
+    logger->trace("[Query graph construction] Contigs mapped to the full graph [threads: {}, contigs: {}, chunk_size: {}] (found {} / {} k-mers) in {} sec",
+                  num_threads, contigs.size(), chunk_size, num_found_kmers, num_kmers, timer.elapsed());
     timer.reset();
 
     size_t original_size = contigs.size();
@@ -1004,8 +1056,6 @@ construct_query_graph(const AnnotatedDBG &anno_graph,
     }
 
     graph_init.reset();
-
-    logger->trace("[Query graph construction] Building the query graph...");
     timer.reset();
     std::shared_ptr<DeBruijnGraph> graph;
 
@@ -1013,7 +1063,7 @@ construct_query_graph(const AnnotatedDBG &anno_graph,
     if (sub_k < full_dbg.get_k()) {
         BOSSConstructor constructor(full_dbg.get_k() - 1,
                                     full_dbg.get_mode() == DeBruijnGraph::CANONICAL,
-                                    0, "", num_threads);
+                                    0, "", 0, num_threads);
         add_to_graph(constructor, contigs, full_dbg.get_k());
 
         graph = std::make_shared<DBGSuccinct>(new BOSS(&constructor), full_dbg.get_mode());
@@ -1026,9 +1076,6 @@ construct_query_graph(const AnnotatedDBG &anno_graph,
     logger->trace("[Query graph construction] Query graph contains {} k-mers"
                   " and took {} sec to construct",
                   graph->num_nodes(), timer.elapsed());
-    timer.reset();
-
-    logger->trace("[Query graph construction] Mapping the contigs back to the query graph...");
 
     std::vector<std::pair<uint64_t, uint64_t>> from_full_to_small;
 
@@ -1040,9 +1087,9 @@ construct_query_graph(const AnnotatedDBG &anno_graph,
         std::vector<uint64_t> path(nodes_in_full.size());
         size_t j = 0;
         // nodes in the query graph hull may overlap
-        graph->map_to_nodes(contig, [&](node_index node) {
+        for (node_index node : graph->node_range(contig)) {
             path[j++] = node;
-        });
+        }
         assert(j == nodes_in_full.size());
 
         #pragma omp critical
@@ -1056,9 +1103,6 @@ construct_query_graph(const AnnotatedDBG &anno_graph,
         }
     }
 
-    logger->trace("[Query graph construction] Mapping between graphs constructed in {} sec",
-                  timer.elapsed());
-
     contigs = decltype(contigs)();
 
     for (auto &[first, second] : from_full_to_small) {
@@ -1067,20 +1111,19 @@ construct_query_graph(const AnnotatedDBG &anno_graph,
         second = AnnotatedDBG::graph_to_anno_index(second);
     }
 
-    logger->trace("[Query graph construction] Slicing {} rows out of full annotation...",
-                  from_full_to_small.size());
+    timer.reset();
 
     // initialize fast query annotation
     // copy annotations from the full graph to the query graph
     auto annotation = slice_annotation(full_annotation,
                                        graph->max_index(),
                                        std::move(from_full_to_small),
-                                       num_threads);
+                                       num_threads,
+                                       config.query_mode);
 
     logger->trace("[Query graph construction] Query annotation with {} rows, {} labels,"
                   " and {} set bits constructed in {} sec", annotation->num_objects(),
                   annotation->num_labels(), annotation->num_relations(), timer.elapsed());
-    timer.reset();
 
     // build annotated graph from the query graph and copied annotations
     return std::make_unique<AnnotatedDBG>(graph, std::move(annotation));
@@ -1094,11 +1137,11 @@ int query_graph(Config *config) {
 
     assert(config->infbase_annotators.size() == 1);
 
-    std::shared_ptr<DeBruijnGraph> graph = load_critical_dbg(config->infbase);
-    std::unique_ptr<AnnotatedDBG> anno_graph = initialize_annotated_dbg(graph, *config);
-
-    //auto stuff = load_dbg();
-    ThreadPool thread_pool(std::max(1u, get_num_threads()) - 1, 1000);
+    // Load graph and annotation in parallel.
+    auto loaded = load_graph_with_async_annotation(*config);
+    auto graph = loaded.first.get();
+    auto anno_graph = loaded.second.get();
+    assert(anno_graph);  // guaranteed by the assertion above
 
     std::unique_ptr<align::DBGAlignerConfig> aligner_config;
     if (config->align_sequences) {
@@ -1109,33 +1152,28 @@ int query_graph(Config *config) {
             initialize_aligner_config(*config, *graph)
         ));
     }
+    graph.reset();
 
-    QueryExecutor executor(*config, *anno_graph, std::move(aligner_config), thread_pool);
+    size_t k = anno_graph->get_graph().get_k();
 
     // iterate over input files
     for (const auto &file : files) {
         Timer curr_timer;
 
-        // Callback, which captures the config pointer and a const reference to the anno_graph
-        // instance pointed to by our unique_ptr...
-        auto query_callback = [config, &anno_graph=std::as_const(*anno_graph)](const SeqSearchResult &result) {
+        auto query_callback = [config, k](const SeqSearchResult &result) {
             if (config->output_json) {
                 std::ostringstream ss;
-                ss << result.to_json(config->verbose_output
-                                         || !(config->query_mode == COUNTS || config->query_mode == COORDS),
-                                     anno_graph) << "\n";
+                ss << result.to_json(config->verbose_output, k) << "\n";
                 std::cout << ss.str();
             } else {
                 std::cout << result.to_string(config->anno_labels_delimiter,
                                               config->suppress_unlabeled,
-                                              config->verbose_output
-                                                || !(config->query_mode == COUNTS || config->query_mode == COORDS),
-                                              anno_graph) + "\n";
+                                              config->verbose_output, k) + "\n";
             }
         };
-        size_t num_bp = executor.query_fasta(file, query_callback);
+        size_t num_bp = query_fasta(file, query_callback, *config, *anno_graph, aligner_config.get());
         auto time = curr_timer.elapsed();
-        logger->trace("File '{}' with {} base pairs was processed in {} sec, throughput: {:.1f} bp/s",
+        logger->trace("File '{}' with {} base pairs was processed in {:.3f} sec, throughput: {:.1f} bp/s",
                       file, num_bp, time, (double)num_bp / time);
     }
 
@@ -1144,19 +1182,18 @@ int query_graph(Config *config) {
 
 
 /**
- * Align a sequence to the annotated DBG before querying. Modify the sequence in place and return
+ * Align a sequence to the DBG before querying. Modify the sequence in place and return
  * alignment information (score and cigar string).
  *
  * @param seq               pointer to sequence string (which will be modified if alignment found)
- * @param anno_graph        reference to annotated DBG we align to
+ * @param graph             reference to DBG we align to
  * @param aligner_config    alignment config
  *
  * @return Alignment struct instance with score and cigar string
  */
 Alignment align_sequence(std::string *seq,
-                         const AnnotatedDBG &anno_graph,
+                         const DeBruijnGraph &graph,
                          const align::DBGAlignerConfig &aligner_config) {
-    const DeBruijnGraph &graph = anno_graph.get_graph();
     align::DBGAligner aligner(graph, aligner_config);
     const align::DBGAlignerConfig &revised_config = aligner.get_config();
     align::DBGAlignerConfig::score_t max_score = revised_config.match_score(*seq)
@@ -1189,10 +1226,10 @@ SeqSearchResult query_sequence(QuerySequence&& sequence,
     // Align sequence and modify sequence struct to store alignment results
     std::optional<Alignment> alignment;
     if (aligner_config)
-        alignment = align_sequence(&sequence.sequence, anno_graph, *aligner_config);
+        alignment = align_sequence(&sequence.sequence, anno_graph.get_graph(), *aligner_config);
 
     // Get sequence search result by executing query
-    SeqSearchResult result = QueryExecutor::execute_query(std::move(sequence),
+    SeqSearchResult result = execute_query(std::move(sequence),
             config.query_mode,
             config.num_top_labels, config.discovery_fraction,
             config.presence_fraction, anno_graph);
@@ -1204,18 +1241,36 @@ SeqSearchResult query_sequence(QuerySequence&& sequence,
 }
 
 
-size_t QueryExecutor::query_fasta(const string &file,
-                                  const std::function<void(const SeqSearchResult &)> &callback) {
+size_t batched_query_fasta(seq_io::FastaParser &fasta_parser,
+                           const std::function<void(const SeqSearchResult &)> &callback,
+                           const Config &config,
+                           const graph::AnnotatedDBG &anno_graph,
+                           const graph::align::DBGAlignerConfig *aligner_config,
+                           SearchStop *stop);
+
+size_t count_query_records(const std::string &fasta, bool forward_and_reverse) {
+    size_t records = 0;
+    seq_io::read_fasta_from_string(fasta, [&](seq_io::kseq_t *) { ++records; },
+                                   forward_and_reverse);
+    return records;
+}
+
+size_t query_fasta(const std::string &file,
+                   const std::function<void(const SeqSearchResult &)> &callback,
+                   const Config &config,
+                   const graph::AnnotatedDBG &anno_graph,
+                   const graph::align::DBGAlignerConfig *aligner_config,
+                   SearchStop *stop) {
     logger->trace("Parsing sequences from file '{}'", file);
 
-    seq_io::FastaParser fasta_parser(file, config_.forward_and_reverse);
+    seq_io::FastaParser fasta_parser(file, config.forward_and_reverse);
 
     // Only query_coords/count_kmers if using coord/count aware index.
-    if (config_.query_mode == COORDS
+    if (config.query_mode == COORDS
             && !dynamic_cast<const annot::matrix::MultiIntMatrix *>(
-                    &this->anno_graph_.get_annotator().get_matrix())) {
+                    &anno_graph.get_annotator().get_matrix())) {
         logger->error("Annotation does not support k-mer coordinate queries. "
-                      "First transform this annotation to include coordinate data "
+                      "Use an annotation built with --coordinates and transformed to a coordinate representation "
                       "(e.g., {}, {}, {}, {}, {}).",
                       Config::annotype_to_string(Config::ColumnCoord),
                       Config::annotype_to_string(Config::BRWTCoord),
@@ -1225,11 +1280,11 @@ size_t QueryExecutor::query_fasta(const string &file,
         exit(1);
     }
 
-    if ((config_.query_mode == COUNTS || config_.query_mode == COUNTS_SUM)
+    if ((config.query_mode == COUNTS || config.query_mode == COUNTS_SUM)
             && !dynamic_cast<const annot::matrix::IntMatrix *>(
-                    &this->anno_graph_.get_annotator().get_matrix())) {
+                    &anno_graph.get_annotator().get_matrix())) {
         logger->error("Annotation does not support k-mer count queries. "
-                      "First transform this annotation to include count data "
+                      "Use an annotation built with --count-kmers and transformed to a count representation "
                       "(e.g., {}, {}, {}).",
                       Config::annotype_to_string(Config::IntBRWT),
                       Config::annotype_to_string(Config::IntRowDiffDisk),
@@ -1237,10 +1292,11 @@ size_t QueryExecutor::query_fasta(const string &file,
         exit(1);
     }
 
-    if (config_.query_batch_size) {
-        if (config_.query_mode != COORDS) {
+    if (config.query_batch_size) {
+        if (config.query_mode != COORDS && !anno_graph.get_coord_to_header()) {
             // Construct a query graph and query against it
-            return batched_query_fasta(fasta_parser, callback);
+            return batched_query_fasta(fasta_parser, callback, config, anno_graph, aligner_config,
+                                       stop);
         } else {
             // TODO: Implement batch mode for query_coords queries
             logger->warn("Querying coordinates in batch mode is currently not supported. Querying sequentially...");
@@ -1251,102 +1307,190 @@ size_t QueryExecutor::query_fasta(const string &file,
     size_t seq_count = 0;
     size_t num_bp = 0;
 
+    // a task that throws on a worker would terminate the process: keep the first error and
+    // rethrow it to the caller, which a server reports per request
+    std::exception_ptr error;
+    std::mutex error_mutex;
+    std::atomic<size_t> started { 0 };
+    ThreadPool thread_pool(get_num_threads(), 1000);
     for (const seq_io::kseq_t &kseq : fasta_parser) {
-        thread_pool_.enqueue([&](QuerySequence &sequence) {
-            // Callback with the SeqSearchResult
-            callback(query_sequence(std::move(sequence), anno_graph_,
-                                    config_, aligner_config_.get()));
+        // Workers poll the socket. The reader only checks their decision.
+        if (stop && stop->stopped())
+            break;
+        thread_pool.enqueue([&](QuerySequence &sequence) {
+            try {
+                if (stop) {
+                    if ((*stop)())
+                        return;
+                    started.fetch_add(1, std::memory_order_relaxed);
+                }
+                // Callback with the SeqSearchResult
+                callback(query_sequence(std::move(sequence), anno_graph,
+                                        config, aligner_config));
+            } catch (...) {
+                std::lock_guard<std::mutex> lock(error_mutex);
+                if (!error)
+                    error = std::current_exception();
+            }
         }, QuerySequence { seq_count++, std::string(kseq.name.s), std::string(kseq.seq.s) });
         num_bp += kseq.seq.l;
     }
-
     // wait while all threads finish processing the current file
-    thread_pool_.join();
+    thread_pool.join();
+    if (stop) {
+        const size_t records_started = started.load(std::memory_order_relaxed);
+        stop->note_records_started(records_started);
+        if (records_started)
+            stop->note_pair_started();
+        if (stop->stopped())
+            throw SearchStopped();
+    }
+    if (error)
+        std::rethrow_exception(error);
 
     return num_bp;
 }
 
-size_t
-QueryExecutor::batched_query_fasta(seq_io::FastaParser &fasta_parser,
-                                   const std::function<void(const SeqSearchResult &)> &callback) {
+size_t batched_query_fasta(seq_io::FastaParser &fasta_parser,
+                           const std::function<void(const SeqSearchResult &)> &callback,
+                           const Config &config,
+                           const graph::AnnotatedDBG &anno_graph,
+                           const graph::align::DBGAlignerConfig *aligner_config,
+                           SearchStop *stop) {
     auto it = fasta_parser.begin();
     auto end = fasta_parser.end();
 
-    const uint64_t batch_size = config_.query_batch_size;
+    const uint64_t batch_size = config.query_batch_size;
 
     size_t seq_count = 0;
     size_t num_bp = 0;
 
-    ThreadPool thread_pool(config_.parallel_each);
-    size_t threads_per_batch = get_num_threads() / config_.parallel_each;
+    size_t parallel_each = std::max<size_t>(1, config.parallel_each);
+    size_t threads_per_batch = std::max<size_t>(1, get_num_threads() / parallel_each);
+    // OpenMP requires task exceptions to be caught inside the task. Keep the first
+    // error for the caller. Exceptions in nested parallel loops require their own catch.
+    std::mutex error_mutex;
+    std::exception_ptr error;
+    std::atomic<bool> failed { false };
+    auto keep_error = [&](std::exception_ptr e) {
+        std::lock_guard<std::mutex> lock(error_mutex);
+        if (!error)
+            error = std::move(e);
+        failed.store(true, std::memory_order_release);
+    };
+    // Count record queries on the batch graph after alignment.
+    std::atomic<size_t> started { 0 };
+    auto query_batch = [&](std::vector<QuerySequence> &sequences, uint64_t num_bytes_read) {
+        Timer batch_timer;
+        std::vector<Alignment> alignments_batch;
+        // Align sequences ahead of time on full graph if we don't have batch_align
+        if (aligner_config && !config.batch_align) {
+            alignments_batch.resize(sequences.size());
+            logger->trace("Aligning sequences from batch against the full graph...");
+            batch_timer.reset();
+
+            #pragma omp parallel for num_threads(threads_per_batch) schedule(dynamic)
+            for (size_t i = 0; i < sequences.size(); ++i) {
+                if (stop && (*stop)())
+                    continue;
+                alignments_batch[i] = align_sequence(&sequences[i].sequence,
+                                                     anno_graph.get_graph(), *aligner_config);
+            }
+            logger->trace("Sequences alignment took {} sec", batch_timer.elapsed());
+            batch_timer.reset();
+        }
+
+        if (stop && (*stop)())
+            return;
+
+        // Construct the query graph for this batch
+        auto query_graph = construct_query_graph(
+            anno_graph.get_graph(),
+            anno_graph.get_annotator(),
+            [&sequences](auto callback) {
+                for (const auto &seq : sequences) {
+                    callback(seq.sequence);
+                }
+            },
+            threads_per_batch,
+            config
+        );
+
+        auto query_graph_construction = batch_timer.elapsed();
+        batch_timer.reset();
+
+        #pragma omp parallel for num_threads(threads_per_batch) schedule(dynamic)
+        for (size_t i = 0; i < sequences.size(); ++i) {
+            if (stop) {
+                if ((*stop)())
+                    continue;
+                started.fetch_add(1, std::memory_order_relaxed);
+            }
+            SeqSearchResult search_result
+                = query_sequence(std::move(sequences[i]), *query_graph, config,
+                                 config.batch_align ? aligner_config : NULL);
+
+            if (alignments_batch.size())
+                search_result.get_alignment() = std::move(alignments_batch[i]);
+
+            callback(search_result);
+        }
+        auto query_time = batch_timer.elapsed();
+
+        logger->trace("Batch of {} bp from '{}': Query graph constructed in {:.5f} sec,"
+                      " redundancy: {:.2f} bp/kmer,"
+                      " queried with {} threads in {:.5f} sec. Batch query time: {:.5f} sec, {:.1f} bp/s",
+                      num_bytes_read, fasta_parser.get_filename(), query_graph_construction,
+                      (double)num_bytes_read / query_graph->get_graph().num_nodes(),
+                      threads_per_batch,
+                      query_time, query_graph_construction + query_time,
+                      num_bytes_read / (query_graph_construction + query_time));
+    };
+
+    omp_set_max_active_levels(2);
+    #pragma omp parallel num_threads(parallel_each)
+    #pragma omp single
     while (it != end) {
+        if (failed.load(std::memory_order_acquire))
+            break;
+        if (stop && (*stop)())
+            break;
         uint64_t num_bytes_read = 0;
 
         // A generator that can be called multiple times until all sequences
         // are called
-        std::vector<QuerySequence> seq_batch;
+        auto seq_batch = std::make_unique<std::vector<QuerySequence>>();
 
         for ( ; it != end && num_bytes_read <= batch_size; ++it) {
-            seq_batch.push_back(QuerySequence { seq_count++, it->name.s, it->seq.s });
+            seq_batch->push_back(QuerySequence { seq_count++, it->name.s, it->seq.s });
             num_bytes_read += it->seq.l;
         }
 
-        thread_pool.enqueue([&](std::vector<QuerySequence> seq_batch, uint64_t num_bytes_read) {
-            Timer batch_timer;
-            std::vector<Alignment> alignments_batch;
-            // Align sequences ahead of time on full graph if we don't have batch_align
-            if (aligner_config_ && !config_.batch_align) {
-                alignments_batch.resize(seq_batch.size());
-                logger->trace("Aligning sequences from batch against the full graph...");
-                batch_timer.reset();
+        auto *seq_batch_p = seq_batch.release();
 
-                #pragma omp parallel for num_threads(threads_per_batch) schedule(dynamic)
-                for (size_t i = 0; i < seq_batch.size(); ++i) {
-                    // Set alignment for this seq_batch
-                    alignments_batch[i] = align_sequence(&seq_batch[i].sequence,
-                                                         anno_graph_, *aligner_config_);
-                }
-                logger->trace("Sequences alignment took {} sec", batch_timer.elapsed());
-                batch_timer.reset();
+        #pragma omp task firstprivate(seq_batch_p, num_bytes_read) shared(query_batch)
+        {
+            std::unique_ptr<std::vector<QuerySequence>> batch(seq_batch_p);
+            try {
+                if (!failed.load(std::memory_order_acquire))
+                    query_batch(*batch, num_bytes_read);
+            } catch (...) {
+                keep_error(std::current_exception());
             }
-
-            // Construct the query graph for this batch
-            auto query_graph = construct_query_graph(
-                anno_graph_,
-                [&](auto callback) {
-                    for (const auto &seq : seq_batch) {
-                        callback(seq.sequence);
-                    }
-                },
-                threads_per_batch,
-                aligner_config_ && config_.batch_align ? &config_ : NULL
-            );
-
-            auto query_graph_construction = batch_timer.elapsed();
-            batch_timer.reset();
-
-            #pragma omp parallel for num_threads(threads_per_batch) schedule(dynamic)
-            for (size_t i = 0; i < seq_batch.size(); ++i) {
-                SeqSearchResult search_result
-                    = query_sequence(std::move(seq_batch[i]), *query_graph, config_,
-                                     config_.batch_align ? aligner_config_.get() : NULL);
-
-                if (alignments_batch.size())
-                    search_result.get_alignment() = std::move(alignments_batch[i]);
-
-                callback(search_result);
-            }
-
-            logger->trace("Query graph constructed for batch of sequences"
-                          " with {} bases from '{}' in {:.5f} sec, query redundancy: {:.2f} bp/kmer, queried in {:.5f} sec",
-                          num_bytes_read, fasta_parser.get_filename(), query_graph_construction,
-                          (double)num_bytes_read / query_graph->get_graph().num_nodes(),
-                          batch_timer.elapsed());
-        }, std::move(seq_batch), num_bytes_read);
+        }
 
         num_bp += num_bytes_read;
     }
-    thread_pool.join();
+    if (stop) {
+        const size_t records_started = started.load(std::memory_order_relaxed);
+        stop->note_records_started(records_started);
+        if (records_started)
+            stop->note_pair_started();
+        if (stop->stopped())
+            throw SearchStopped();
+    }
+    if (error)
+        std::rethrow_exception(error);
 
     return num_bp;
 }

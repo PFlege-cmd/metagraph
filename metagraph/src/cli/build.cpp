@@ -79,7 +79,7 @@ int build_graph(Config *config) {
     }
 
     if (!config->outfbase.size()) {
-        logger->error("No output file provided");
+        logger->error("No output file provided. Set the output basename with -o.");
         exit(1);
     }
 
@@ -104,7 +104,7 @@ int build_graph(Config *config) {
 
     if (config->complete) {
         if (config->graph_type != Config::GraphType::BITMAP) {
-            logger->error("Only bitmap-graph can be built in complete mode");
+            logger->error("--complete requires --graph bitmap");
             exit(1);
         }
 
@@ -112,7 +112,7 @@ int build_graph(Config *config) {
 
     } else if (config->graph_type == Config::GraphType::SUCCINCT && !config->dynamic) {
         if (config->k < 2) {
-            logger->error("For succinct graphs, k must be at least 2");
+            logger->error("Succinct graphs require --kmer-length of at least 2");
             exit(1);
         }
         auto boss_graph = std::make_unique<boss::BOSS>(config->k - 1);
@@ -143,6 +143,7 @@ int build_graph(Config *config) {
                 config->graph_mode == DeBruijnGraph::CANONICAL,
                 config->count_width,
                 suffix,
+                suffix.empty() ? config->node_suffix_length : 0,
                 get_num_threads(),
                 config->memory_available * kBytesInGigabyte,
                 config->tmp_dir.empty() ? kmer::ContainerType::VECTOR
@@ -190,14 +191,10 @@ int build_graph(Config *config) {
                     utils::make_suffix(config->outfbase, DBGSuccinct::kExtension));
         }
 
-        if (config->inplace) {
+        if (!config->in_ram) {
             if (config->mark_dummy_kmers) {
-                logger->warn("Graph is being constructed in-place, dummy k-mers will"
-                             " not be marked. Run `metagraph transform --clear-dummy` manually after construction.");
-            }
-            if (config->node_suffix_length) {
-                logger->warn("Graph is being constructed in-place, k-mer suffixes will"
-                             " not be indexed. Run `metagraph transform --index-ranges ...` manually after construction.");
+                logger->error("--mask-dummy requires --in-ram (dummy marking needs the graph in RAM)");
+                exit(1);
             }
             DBGSuccinct::serialize(std::move(graph_data), config->outfbase,
                                    config->graph_mode, config->state);
@@ -278,9 +275,10 @@ int build_graph(Config *config) {
         }
 
     } else if (config->graph_type == Config::GraphType::SSHASH && !config->dynamic) {
-        graph.reset(new DBGSSHash(files.at(0), config->k, config->graph_mode, config->num_chars));
+        graph.reset(new DBGSSHash(files.at(0), config->k, config->graph_mode, config->num_chars,
+                                  config->memory_available));
         if (files.size() > 1) {
-            logger->error("DBGSSHash does not support multiple input files.");
+            logger->error("--graph sshash requires a single input file. Combine the sequences into one file.");
             exit(1);
         }
 
@@ -315,13 +313,11 @@ int build_graph(Config *config) {
                 break;
 
             case Config::GraphType::BITMAP:
-                logger->error("Bitmap-graph construction"
-                              " in dynamic regime is not supported");
+                logger->error("--graph bitmap does not support --dynamic. Remove --dynamic.");
                 exit(1);
 
             case Config::GraphType::SSHASH:
-                logger->error("SSHash-graph construction"
-                              " in dynamic regime is not supported");
+                logger->error("--graph sshash does not support --dynamic. Remove --dynamic.");
                 exit(1);
 
             case Config::GraphType::INVALID:
@@ -348,9 +344,9 @@ int build_graph(Config *config) {
             for (const auto &file : files) {
                 parse_sequences_and_log(file, *config, graph->get_k(),
                     [&graph,&node_weights](std::string_view seq, auto count) {
-                        graph->map_to_nodes_sequentially(seq,
-                            [&](auto node) { node_weights->add_weight(node, count); }
-                        );
+                        for (auto node : graph->node_range(seq, true)) {
+                            node_weights->add_weight(node, count);
+                        }
                     }
                 );
             }
@@ -370,26 +366,6 @@ int build_graph(Config *config) {
             dbg_succ->mask_dummy_kmers(get_num_threads(), false);
 
             logger->trace("Dummy k-mer detection done in {} sec", timer.elapsed());
-        }
-
-        size_t suffix_length = std::min((size_t)config->node_suffix_length,
-                                        dbg_succ->get_boss().get_k());
-
-        if (suffix_length * log2(dbg_succ->get_boss().alph_size - 1) > 63) {
-            logger->warn("Node ranges for k-mer suffixes longer than {} cannot be indexed",
-                         static_cast<int>(63 / log2(dbg_succ->get_boss().alph_size - 1)));
-
-        } else {
-            logger->trace("Index all node ranges for suffixes of length {} in {:.2f} MB",
-                          suffix_length,
-                          std::pow(dbg_succ->get_boss().alph_size - 1, suffix_length)
-                                * 2. * sizeof(uint64_t) * 1e-6);
-            timer.reset();
-            dbg_succ->get_boss().index_suffix_ranges(suffix_length, get_num_threads());
-            logger->trace("Compressed node ranges to approx. {:.2f} MB",
-                          dbg_succ->get_boss().get_suffix_ranges_index_size() / 8e6);
-
-            logger->trace("Indexing of node ranges took {} sec", timer.elapsed());
         }
 
         if (config->state != dbg_succ->get_state()) {
@@ -456,26 +432,6 @@ int concatenate_graph_chunks(Config *config) {
                               " remove redundant ones, and mark"
                               " those that cannot be removed");
                 dbg_succ->mask_dummy_kmers(get_num_threads(), true);
-            }
-
-            size_t suffix_length = std::min((size_t)config->node_suffix_length,
-                                            dbg_succ->get_boss().get_k());
-
-            if (suffix_length * log2(dbg_succ->get_boss().alph_size - 1) > 63) {
-                logger->warn("Node ranges for k-mer suffixes longer than {} cannot be indexed",
-                             static_cast<int>(63 / log2(dbg_succ->get_boss().alph_size - 1)));
-
-            } else {
-                logger->trace("Index all node ranges for suffixes of length {} in {:.2f} MB",
-                              suffix_length,
-                              std::pow(dbg_succ->get_boss().alph_size - 1, suffix_length)
-                                    * 2. * sizeof(uint64_t) * 1e-6);
-                timer.reset();
-                dbg_succ->get_boss().index_suffix_ranges(suffix_length, get_num_threads());
-                logger->trace("Compressed node ranges to approx. {:.2f} MB",
-                              dbg_succ->get_boss().get_suffix_ranges_index_size() / 8e6);
-
-                logger->trace("Indexing of node ranges took {} sec", timer.elapsed());
             }
 
             graph = std::move(dbg_succ);

@@ -79,11 +79,11 @@ unsigned long long KmerClassifier::get_node_number() {
     return graph_ptr.get_number_nodes();
 }
 
-kmer_frequencies KmerClassifier::get_kmer_frequencies(std::vector<node_index_kmer>& nodes) {
-    return graph_ptr.get_kmer_frequencies(nodes);
-}
+// kmer_frequencies KmerClassifier::get_kmer_frequencies(std::vector<node_index_kmer>& nodes) {
+//     return graph_ptr.get_kmer_frequencies(nodes);
+// }
 
-kmer_frequencies KmerClassifier::get_kmer_frequencies(std::string_view& nodes) {
+kmer_frequencies KmerClassifier::get_kmer_frequencies(const std::string_view& nodes) {
     return graph_ptr.get_kmer_frequencies(nodes);
 }
 

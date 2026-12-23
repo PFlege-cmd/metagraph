@@ -4,7 +4,6 @@
 
 #include "ReadMapper.h"
 
-#include "asio/detail/string_view.hpp"
 void ReadMapper::read_mapping_both_sides() {
 
 };

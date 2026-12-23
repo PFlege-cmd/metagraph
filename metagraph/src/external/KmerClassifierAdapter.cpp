@@ -196,11 +196,23 @@ NativeStructures::KmerMatrix* classify_kmers_genome_unitigs(char * database_path
     auto config = std::make_unique<mtg::cli::Config>(argc, argv);
 
     std::vector<int> unitig_lengths{};
-    std::vector<std::vector<int>> kmer_counts{};
+    std::vector<std::vector<size_t>> kmer_counts{};
     //unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
 
     kmer_counts = unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
     //auto kmers_and_unitig_lenghts{unitigs::extract_start_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, first_kmers, unitig_lengths)};
+    std::vector<size_t> total_counts(genome_number, 0);
+    for (const auto& kmer_count : kmer_counts) {
+        for (size_t i = 0; i < kmer_count.size(); ++i) {
+            total_counts[i] += kmer_count[i];
+        }
+    }
+
+    std::cout << "Total kmer counts: " << std::endl;
+    for (size_t i = 0; i < total_counts.size(); ++i) {
+        std::cout << total_counts[i] << ", ";
+    }
+    std::cout << std::endl;
 
     // for (size_t i = 0; i < kmer_counts.size(); i++) {
     //     std::cout << "kmer_counts" << std::endl;
