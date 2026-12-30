@@ -73,7 +73,7 @@ NativeStructures::PangenomeStructureKmerMatrix* calculate_pangenome_structure(ch
 }
 }
 extern "C" {
- NativeStructures::PangenomeStructureKmerMatrix*  call_unitigs(char * database_path) {
+ NativeStructures::PangenomeStructureKmerMatrix*  call_unitigs(char * database_path, int genome_number) {
      int loops{100};
      const std::string app_name("metagraph_DNA");
      const std::string graph_name("main_graph_primary.dbg");
@@ -113,7 +113,7 @@ extern "C" {
 
      //static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
 
-     int num_genomes = 10;
+     int num_genomes = genome_number;
      static auto wrapper = glue.load_dbg_count_wrapper(data_path);
 
 
