@@ -67,7 +67,7 @@ std::vector<std::vector<int>> KmerClassifier::get_distinct_shared_matrix() {
     return this->distinct_shared;
 }
 
-KmerIDCollector KmerClassifier::get_id_collector() {
+KmerIDCollector& KmerClassifier::get_id_collector() {
     return this->id_collector;
 }
 
@@ -86,8 +86,32 @@ unsigned long long KmerClassifier::get_node_number() {
 kmer_frequencies KmerClassifier::get_kmer_frequencies(const std::string_view& nodes) {
     return graph_ptr.get_kmer_frequencies(nodes);
 }
+void KmerClassifier::initialize_classification_matrices() {
+    this->total_kmer_matrix
+                = std::vector<std::vector<int>>(3, std::vector<int>(this->genome_number, 0));
+    // auto total_kmer_matrix = std::vector<std::vector<int>>(3, std::vector<int>(this->genome_number, 0));
+    this->distinct_kmer_matrix
+            = std::vector<std::vector<int>>(3, std::vector<int>(this->genome_number, 0));
 
-int KmerClassifier::get_num_genomes() {
+    this->distinct_shared
+            = std::vector<std::vector<int>>(this->genome_number,
+                                            std::vector<int>(this->genome_number, 0));
+    this->distinct_total
+            = std::vector<std::vector<int>>(this->genome_number,
+                                            std::vector<int>(this->genome_number, 0));
+    this->all_shared_matrix
+            = std::vector<std::vector<int>>(this->genome_number,
+                                            std::vector<int>(this->genome_number, 0));
+    this->all_total_matrix
+            = std::vector<std::vector<int>>(this->genome_number,
+                                            std::vector<int>(this->genome_number, 0));
+}
+void KmerClassifier::initialize_kmer_collector() {
+    this->id_collector
+        = *KmerIDCollector::initialize_kmer_collector(this->genome_number);
+}
+
+int KmerClassifier::get_num_genomes() const {
     return graph_ptr.get_num_genomes();
 }
 
@@ -294,12 +318,7 @@ PangenomeStructureAdapter::PangenomeStructureCollector& KmerClassifier::initiali
 
 PangenomeStructureAdapter::PangenomeStructureCollector& KmerClassifier::initialize_kmer_frequencies_bitvector_unitigs(PangenomeStructureAdapter::PangenomeStructureCollector& loop_collector, std::vector<KmerType>& kmer_types) {
         for (size_t node_idx = 0; node_idx < loop_collector.unitig_lengths.size(); node_idx++) {
-
-            //std::cout <<"Iteration: " << node_idx << std::endl;
-            //std::cout << loop_collector.unitig_lengths[node_idx] << std::endl;
-            //std::cout << kmer_types[node_idx] << std::endl;
-            //std::cout << "Genome Number: " << this->genome_number - 2 << std::endl;
-            auto type =kmer_types[node_idx];
+            auto type = kmer_types[node_idx];
             int lenghts{loop_collector.unitig_lengths[node_idx]};
             switch (type) {
                 case KmerType::CORE: {

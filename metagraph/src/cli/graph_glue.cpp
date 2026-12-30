@@ -681,6 +681,40 @@ char** graph_glue::assemble_configuration_args(int argc,
     argv[8] = (char*) "/lustre/BIF/nobackup/flege001/patrick-pan-tools/chloroplast_DB/test.fasta";
     return argv;
 }
+
+DeBruijnGraphWrapper graph_glue::load_dbg_count_wrapper(std::string database_path) {
+    std::cout << "Loading database from " << database_path << std::endl;
+    int argc = 9;
+    const std::string app_name("metagraph_DNA");
+    const std::string graph_name("main_graph_primary.dbg");
+
+    auto app_string = extract_child_from_build_dir(app_name);
+    char* arg_app = (char*) app_string.c_str();
+
+    auto graph_string = extract_child_from_current_dir(graph_name, database_path);
+    char* arg_graph = (char*) graph_string.c_str();
+
+    auto annotation_string = extract_child_from_current_dir("count_brwt.int_brwt.annodbg", database_path);
+    char* arg_annotation = (char*) annotation_string.c_str();
+
+    std::string filename_local = fs::current_path().append(database_path).append("main_graph_primary.dbg");
+
+    char** argv  = assemble_configuration_args(argc, arg_app, arg_graph, arg_annotation);
+    auto config = std::make_unique<mtg::cli::Config>(argc, argv);
+
+    std::cout << config->infbase << std::endl;
+    std::cout << "FILE LOADING" << std::endl;
+
+    std::shared_ptr<DBGSuccinct> boss_graph = mtg::cli::load_critical_graph_from_file<DBGSuccinct>(config->infbase);
+    std::cout << "POINTER LOADING" << std::endl;
+    std::shared_ptr<DeBruijnGraph> dbg = mtg::cli::load_critical_dbg(filename_local);
+    static std::shared_ptr<AnnotatedDBG> anno_graph = mtg::cli::initialize_annotated_dbg(dbg, *config);
+    auto dbg_wrapper = DeBruijnGraphWrapper{*anno_graph, dbg};
+    return dbg_wrapper;
+}
+
+
+
 std::shared_ptr<AnnotatedDBG> graph_glue::load_dbg(std::string database_path) {
     std::cout << "Loading database from " << database_path << std::endl;
     int argc = 9;
@@ -725,8 +759,8 @@ std::shared_ptr<AnnotatedDBG> graph_glue::load_coord_dbg(std::string database_pa
     auto graph_string = extract_child_from_current_dir(graph_name, database_path);
     char* arg_graph = (char*) graph_string.c_str();
 
-    //auto annotation_string = extract_child_from_current_dir("anno.brwt_coord.annodbg", database_path);
-    auto annotation_string = extract_child_from_current_dir("transformed.row_diff_brwt_coord.annodbg", database_path);
+    auto annotation_string = extract_child_from_current_dir("anno.brwt_coord.annodbg", database_path);
+    //auto annotation_string = extract_child_from_current_dir("transformed.row_diff_brwt_coord.annodbg", database_path);
 
     char* arg_annotation = (char*) annotation_string.c_str();
 

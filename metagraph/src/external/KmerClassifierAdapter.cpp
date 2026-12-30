@@ -140,9 +140,9 @@ NativeStructures::KmerMatrix* classify_kmers_genome(char * database_path, int ge
 
         graph_glue glue = graph_glue(0, NULL);
 
-        static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
+        //static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
 
-        auto wrapper = DeBruijnGraphWrapper(*graph);
+        auto wrapper = glue.load_dbg_count_wrapper(data_path);
         auto kmerClassifier = KmerClassifier(wrapper, genome_number, 1, genome_number, full_data_path);
         kmerClassifier.set_num_genomes(genome_number);
 
@@ -161,9 +161,10 @@ NativeStructures::KmerMatrix* classify_kmers_genome_unitigs(char * database_path
     std::string full_data_path = file_coordinates::extract_child_from_build_dir(data_path);
     graph_glue glue = graph_glue(0, NULL);
 
-    static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
+    //static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
 
-    auto wrapper = DeBruijnGraphWrapper(*graph);
+    //auto wrapper = DeBruijnGraphWrapper(*graph);
+    auto wrapper = glue.load_dbg_count_wrapper(data_path);
     auto kmerClassifier = KmerClassifier(wrapper, genome_number, 1, genome_number, full_data_path);
 
     size_t initial_node_idx{kmerClassifier.get_first_real_node_idx()};
@@ -193,13 +194,13 @@ NativeStructures::KmerMatrix* classify_kmers_genome_unitigs(char * database_path
     argv[7] = (char*)"-p";
     argv[8] = (char*)"25";
     argv[9] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg";
-    auto config = std::make_unique<mtg::cli::Config>(argc, argv);
+    //auto config = std::make_unique<mtg::cli::Config>(argc, argv);
 
     std::vector<int> unitig_lengths{};
     std::vector<std::vector<size_t>> kmer_counts{};
     //unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
-
-    kmer_counts = unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
+    set_num_threads(25);
+    kmer_counts = unitigs::classify_kmers(wrapper, kmerClassifier, unitig_lengths,kmer_counts);
     //auto kmers_and_unitig_lenghts{unitigs::extract_start_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, first_kmers, unitig_lengths)};
     std::vector<size_t> total_counts(genome_number, 0);
     for (const auto& kmer_count : kmer_counts) {
@@ -207,24 +208,6 @@ NativeStructures::KmerMatrix* classify_kmers_genome_unitigs(char * database_path
             total_counts[i] += kmer_count[i];
         }
     }
-
-    std::cout << "Total kmer counts: " << std::endl;
-    for (size_t i = 0; i < total_counts.size(); ++i) {
-        std::cout << total_counts[i] << ", ";
-    }
-    std::cout << std::endl;
-
-    // for (size_t i = 0; i < kmer_counts.size(); i++) {
-    //     std::cout << "kmer_counts" << std::endl;
-    //     auto counts = kmer_counts[i];
-    //     auto quantity{unitig_lengths[i]};
-    //     for (auto& count : counts) {
-    //         std::cout << count << ", ";
-    //     }
-    //     std::cout << std::endl;
-    //     std::cout << "quantity: " << quantity << std::endl;
-    // }
-    kmerClassifier.create_kmer_classification_matrix_parallel_unitigs_correct(kmer_counts, unitig_lengths);
 
     return KmerClassifierAdapter::export_matrix(kmerClassifier);
 }

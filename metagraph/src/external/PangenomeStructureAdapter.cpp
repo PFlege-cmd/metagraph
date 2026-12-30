@@ -79,7 +79,6 @@ extern "C" {
      const std::string graph_name("main_graph_primary.dbg");
      std::cout << database_path << std::endl;
      auto app_string [[maybe_unused]]= graph_glue::extract_child_from_build_dir(app_name);
-     //char* arg_app = (char*) app_string.c_str();
      std::cout << app_string << std::endl;
 
      auto graph_string[[maybe_unused]] = graph_glue::extract_child_from_current_dir(graph_name, database_path);
@@ -103,19 +102,20 @@ extern "C" {
      argv[3] = (char*)"--to-fasta";
      argv[4] = (char*)"--unitigs";
      argv[5] = (char*)"-o";
-     argv[6] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/chloroplast_DB/unitiggy";
+     argv[6] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/unitiggy";
      argv[7] = (char*)"-p";
      argv[8] = (char*)"12";
-     argv[9] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/chloroplast_DB/main_graph_primary.dbg";
+     argv[9] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg";
      //argv[9] = (char*) arg_graph;
 
-     std::string data_path = std::string("/Users/patrick_flege/git/patrick-pan-tools/chloroplast_DB/");
+     std::string data_path = std::string("/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/");
      graph_glue glue = graph_glue(0, NULL);
 
-     static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
+     //static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
 
-     int num_genomes = 4;
-     auto wrapper = DeBruijnGraphWrapper(*graph);
+     int num_genomes = 10;
+     static auto wrapper = glue.load_dbg_count_wrapper(data_path);
+
 
      std::string full_data_path = file_coordinates::extract_child_from_build_dir(data_path);
 
@@ -124,7 +124,9 @@ extern "C" {
      //auto kmerClassifier = KmerClassifier(wrapper, num_genomes, 1);
      //kmerClassifier.set_num_genomes(num_genomes);
 
-     auto config = std::make_unique<mtg::cli::Config>(argc, argv);
+     //auto config = std::make_unique<mtg::cli::Config>(argc, argv);
+
+     set_num_threads(12);
 
      std::map<std::string, int> genome_to_idx_map{};
 
@@ -145,8 +147,9 @@ extern "C" {
         //mtg::cli::clean_graph(config.get());
 
      std::vector<std::vector<size_t>> kmer_counts{};
-     unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
-     //unitigs::extract_presence_absence_unitigs(config.get(), wrapper, kmerClassifier, genome_to_idx_map, kmer_types, unitig_lengths, bs);
+     //unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
+     unitigs::extract_presence_absence_unitigs_better(wrapper, kmerClassifier, genome_to_idx_map, kmer_types, unitig_lengths, bs);
+
 
      kmerCollector collector;
      collector.core_loops = std::vector<std::vector<int>>(loops, std::vector<int>(num_genomes - 1, 0));
@@ -155,11 +158,11 @@ extern "C" {
      collector.freqs = std::move(bs);
      collector.number_nodes = unitig_lengths.size();
      collector.unitig_lengths = unitig_lengths;
-     std::exit(0);
+     //std::exit(0);
      auto frequencies_and_collector{kmerClassifier.initialize_kmer_frequencies_bitvector_unitigs(collector, kmer_types)};
      assert(kmer_types.size() == collector.unitig_lengths.size());
      PangenomeStructureClassifier pangenome_classifier{wrapper, num_genomes, loops};
-     std::exit(0);
+    // std::exit(0);
 
      std::vector<std::vector<int>> combinations{pangenome_classifier.generate_genome_combinations_for_loop()};
      collector = pangenome_classifier.loop_for_increasing_pangenome_size_unitigs(collector, combinations);

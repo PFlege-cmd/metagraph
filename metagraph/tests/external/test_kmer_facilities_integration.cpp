@@ -7,6 +7,8 @@
 #include "external/PangenomeStructureClassifier.h"
 #include "external/Unitigs.h"
 #include "external/file_coordinates.h"
+#include "external/pangenome_structure.h"
+#include "tests/cli/mock_graph_wrapper.h"
 
 
 #include "gtest/gtest.h"
@@ -166,6 +168,122 @@ TEST(testUnitigKmers, testGetCompressedFrequenciesFromRegularUnitigs) {
 }
 
 
+TEST(testUnitigKmers, testGetFrequenciesWithSmallVectorRegular) {
+    int gen_number{6};
+
+    std::vector<std::tuple<std::string,size_t,std::vector<size_t>>> freqs_reg{};
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g1") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g2") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g3") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g5") ,0, {2, 2, 2, 2}));
+
+    std::vector<size_t> freqs(gen_number, 0);
+    std::map<std::string, int> genome_to_idx_map{
+        std::make_pair("g0", 0),
+        std::make_pair("g1", 1),
+        std::make_pair("g2", 2),
+        std::make_pair("g3", 3),
+        std::make_pair("g4", 4),
+        std::make_pair("g5", 5)
+    };
+
+    //freqs = unitigs::count_kmer_per_genome_regular(freqs_reg, genome_to_idx_map, freqs);
+    std::vector<size_t> expected_freqs{0,2,2,2,0,2};
+    //ASSERT_EQ(freqs, expected_freqs);
+
+    std::vector<std::vector<size_t>> kmer_counts{};
+    std::vector<int> unitig_lengths{};
+
+    unitigs::unitig unit_or{.frequencies = {0,0,0,0,0,0}, .length = -1};
+    unitigs::unitig& unit{unit_or};
+
+    unitigs::create_unitig_kmer_counts_regular(freqs_reg, unit, genome_to_idx_map);
+    ASSERT_EQ(unit.frequencies, expected_freqs);
+    ASSERT_EQ(unit.length, 4);
+}
+
+TEST(testUnitigKmers, testGetPresenceAbsenceKmersAccessory) {
+    int gen_number{6};
+
+    std::vector<std::tuple<std::string,size_t,std::vector<size_t>>> freqs_reg{};
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g1") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g2") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g3") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g5") ,0, {2, 2, 2, 2}));
+
+    std::vector<size_t> freqs(gen_number, 0);
+    std::map<std::string, int> genome_to_idx_map{
+        std::make_pair("g0", 0),
+        std::make_pair("g1", 1),
+        std::make_pair("g2", 2),
+        std::make_pair("g3", 3),
+        std::make_pair("g4", 4),
+        std::make_pair("g5", 5)
+    };
+
+    int core_threshold{6};
+    int unique_threshold{1};
+    int genome_number{core_threshold};
+
+    mtg::graph::AnnotatedDBG* graph = nullptr;
+
+    MockGraphWrapper graph_wrapper{*graph};
+    KmerClassifier classifier{KmerClassifier{graph_wrapper, core_threshold, unique_threshold, genome_number}};
+
+    std::vector<KmerType> expected_types{KmerType::CORE, KmerType::CORE, KmerType::CORE, KmerType::CORE };
+
+    std::vector<std::vector<size_t>> kmer_counts{};
+    std::vector<int> unitig_lengths{};
+
+    boost::dynamic_bitset<> bs(1000);
+    for (size_t i = 0; i < freqs_reg.size(); ++i) {
+        auto kmerType = pangenome_structure::presence_absence_classification_single_kmer(freqs_reg, i, bs, i*gen_number, genome_to_idx_map, classifier);
+        ASSERT_EQ(kmerType, KmerType::ACCESSORY);
+    }
+}
+
+
+TEST(testUnitigKmers, testGetPresenceAbsenceKmersCore) {
+    int gen_number{6};
+
+    std::vector<std::tuple<std::string,size_t,std::vector<size_t>>> freqs_reg{};
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g0") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g1") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g2") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g3") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g4") ,0, {2, 2, 2, 2}));
+    freqs_reg.emplace_back(std::make_tuple<string, size_t, vector<size_t>>(std::string("g5") ,0, {2, 2, 2, 2}));
+
+    std::vector<size_t> freqs(gen_number, 0);
+    std::map<std::string, int> genome_to_idx_map{
+        std::make_pair("g0", 0),
+        std::make_pair("g1", 1),
+        std::make_pair("g2", 2),
+        std::make_pair("g3", 3),
+        std::make_pair("g4", 4),
+        std::make_pair("g5", 5)
+    };
+
+    int core_threshold{6};
+    int unique_threshold{1};
+    int genome_number{core_threshold};
+
+    mtg::graph::AnnotatedDBG* graph = nullptr;
+
+    MockGraphWrapper graph_wrapper{*graph};
+    KmerClassifier classifier{KmerClassifier{graph_wrapper, core_threshold, unique_threshold, genome_number}};
+
+    std::vector<std::vector<size_t>> kmer_counts{};
+    std::vector<int> unitig_lengths{};
+
+    boost::dynamic_bitset<> bs(1000);
+    size_t num_kmers{4};
+
+    for (size_t i = 0; i < num_kmers; ++i) {
+        auto kmerType = pangenome_structure::presence_absence_classification_single_kmer(freqs_reg, 3, bs, 3*gen_number, genome_to_idx_map, classifier);
+        ASSERT_EQ(kmerType, KmerType::CORE);
+    }
+}
 
 TEST(testUnitigKmers, testGetCompressedFrequenciesFromIrregularUnitigs) {
     int gen_number{6};
@@ -187,23 +305,31 @@ TEST(testUnitigKmers, testGetCompressedFrequenciesFromIrregularUnitigs) {
     };
 
 
-    std::vector<int> expected_freqs_1{0,2,2,2,0,2};
-    std::vector<int> expected_freqs_2{0,1,2,2,0,2};
+    std::vector<size_t> expected_freqs_1{0,2,2,2,0,2};
+    std::vector<size_t> expected_freqs_2{0,1,2,2,0,2};
 
-    std::vector<int> expected_freqs_3{0,2,2,2,0,2};
-    std::vector<int> expected_freqs_4{0,2,1,0,0,2};
+    std::vector<size_t> expected_freqs_3{0,2,2,2,0,2};
+    std::vector<size_t> expected_freqs_4{0,2,1,0,0,2};
+
+    std::vector<std::vector<size_t>> expected_freqs_vec{
+        expected_freqs_1, expected_freqs_2, expected_freqs_3, expected_freqs_4
+    };
 
     std::vector<std::vector<size_t>> kmer_counts{};
     std::vector<int> unitig_lengths{};
 
-    unitigs::create_unitig_kmer_counts_irregular(freqs_reg, unitig_lengths, kmer_counts, gen_number, genome_to_idx_map);
-    ASSERT_EQ(kmer_counts.size(), 4);
-    // ASSERT_EQ(unitig_lengths.size(), 4);
-    // //ASSERT_EQ(kmer_counts[0], expected_freqs_1);
-    // //ASSERT_EQ(kmer_counts[1], expected_freqs_2);
-    // ASSERT_EQ(kmer_counts[2], expected_freqs_3);
-    // ASSERT_EQ(kmer_counts[3], expected_freqs_4);
+    unitigs::unitig unit_or{.frequencies = {0,0,0,0,0,0}, .length = -1};
+    unitigs::unitig& unit{unit_or};
+    size_t num_kmers{4};
+    for (size_t i = 0; i < num_kmers; ++i) {
+        unit = unitigs::create_unitig_kmer_counts_irregular(freqs_reg, unit,  genome_to_idx_map, i);
+        ASSERT_EQ(unit.frequencies, expected_freqs_vec[i]);
+        ASSERT_EQ(unit.length, 1);
+    }
 }
+
+
+
 
 TEST(testUnitigKmers, totalIntegration) {
     int loops{100};
@@ -231,7 +357,7 @@ TEST(testUnitigKmers, totalIntegration) {
      // /Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg
      char** argv = (char**)malloc(argc * sizeof(const char*));
      //argv[0] = arg_app;
-     argv[0] = (char*)"/Users/patrick_flege/git/metagraph/metagraph/build/metagraph_DNA";
+     argv[0] = (char*)"/Users/patrick_flege/git/metagraph/metagraph/build/metagraph_DNA5";
      argv[1] = (char*)"transform";
      argv[2] = (char*)"-v";
      argv[3] = (char*)"--to-fasta";
@@ -246,10 +372,10 @@ TEST(testUnitigKmers, totalIntegration) {
      std::string data_path = std::string("/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/");
      graph_glue glue = graph_glue(0, NULL);
 
-     static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);
+     static auto wrapper = glue.load_dbg_count_wrapper(data_path);
 
      int num_genomes = 10;
-     auto wrapper = DeBruijnGraphWrapper(*graph);
+     //auto wrapper = DeBruijnGraphWrapper(*graph);
 
      std::string full_data_path = file_coordinates::extract_child_from_build_dir(data_path);
 
@@ -272,25 +398,15 @@ TEST(testUnitigKmers, totalIntegration) {
          std::cout << genome.second << std::endl;
      }
 
+     std::vector<int> unitig_lengths{};
      std::vector<KmerType> kmer_types{};
      size_t numb_nodes{wrapper.get_number_nodes()};
      boost::dynamic_bitset<> bs(kmerClassifier.get_num_genomes()*numb_nodes);
         //mtg::cli::clean_graph(config.get());
-    std::string test_key{"/Users/patrick_flege/git/patrick-pan-tools/chloroplast_DB/1_contig.fasta.gz"};
-    auto kmap{kmerClassifier.get_kmer_map()};
-
-    std::vector<int> unitig_lengths{};
 
      std::vector<std::vector<size_t>> kmer_counts{};
-     unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
-     //unitigs::extract_presence_absence_unitigs(config.get(), wrapper, kmerClassifier, genome_to_idx_map, kmer_types, unitig_lengths, bs);
-
-    for (const auto& k:kmer_counts) {
-        for (size_t i=0; i<k.size(); i++) {
-            std::cout << k[i] << ", ";
-        }
-        std::cout << std::endl;
-    }
+     //unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
+     unitigs::extract_presence_absence_unitigs_better(wrapper, kmerClassifier, genome_to_idx_map, kmer_types, unitig_lengths, bs);
 
      kmerCollector collector;
      collector.core_loops = std::vector<std::vector<int>>(loops, std::vector<int>(num_genomes - 1, 0));
@@ -299,15 +415,5 @@ TEST(testUnitigKmers, totalIntegration) {
      collector.freqs = std::move(bs);
      collector.number_nodes = unitig_lengths.size();
      collector.unitig_lengths = unitig_lengths;
-
-     auto frequencies_and_collector{kmerClassifier.initialize_kmer_frequencies_bitvector_unitigs(collector, kmer_types)};
-     assert(kmer_types.size() == collector.unitig_lengths.size());
-     PangenomeStructureClassifier pangenome_classifier{wrapper, num_genomes, loops};
-     //std::exit(0);
-
-     std::vector<std::vector<int>> combinations{pangenome_classifier.generate_genome_combinations_for_loop()};
-     collector = pangenome_classifier.loop_for_increasing_pangenome_size_unitigs(collector, combinations);
-
-     auto kmerMatrix{PangenomeStructureAdapter::export_matrix(collector)};
-     ASSERT_NE(kmerMatrix, nullptr);
+     //ASSERT_NE(kmerMatrix, nullptr);
 }

@@ -26,7 +26,16 @@ public:
     unsigned long long get_node_number();
     //kmer_frequencies get_kmer_frequencies(std::vector<node_index_kmer>& nodes);
     kmer_frequencies get_kmer_frequencies(const std::string_view& nodes);
-    int get_num_genomes();
+    void initialize_classification_matrices();
+    void initialize_kmer_collector();
+    int get_num_genomes() const ;
+    int get_core_threshold() const {
+        return this->core_threshold;
+    };
+    int get_unique_threshold() const{
+        return this->unique_threshold;
+    }
+
     static int extractGenomeNumberRef(std::string& genome_contig_path);
     //static int extractGenomeNumber(string& genome_contig_path);
     void set_num_genomes(int gen_number);
@@ -273,6 +282,41 @@ public:
      * @param kmer_counts vector containing kmers-frequencies for each genome.
      * @return tuple of kmertype, and pair of genome_idx and associated frequencies.
      */
+    std::tuple<KmerType, genomes_and_frequencies> classify_kmers(std::vector<size_t>& kmer_counts) {
+        KmerType type;
+        genomes_and_frequencies genome_frequencies({});
+        int number_of_occuring_genomes = 0;
+        for (size_t i = 0; i < kmer_counts.size(); i++) {
+            if (kmer_counts[i] > 0){
+                number_of_occuring_genomes++;
+                auto occurrence_pair = std::make_pair(i, kmer_counts[i]);
+                genome_frequencies.push_back(occurrence_pair);
+            }
+        }
+
+        if (number_of_occuring_genomes == this->unique_threshold) {
+            //std::cout << "Working" << std::endl;
+            type = KmerType::UNIQUE;
+        }
+        else if (number_of_occuring_genomes == this->core_threshold) {
+            //std::cout << "Core" << std::endl;
+            type = KmerType::CORE;
+        }
+        else if (number_of_occuring_genomes > this->unique_threshold && number_of_occuring_genomes < this->core_threshold) {
+            //std::cout << "ACCESSORY" << std::endl;
+            type = KmerType::ACCESSORY;
+        } else {
+            type = KmerType::NOT_PRESENT;
+        }
+
+        return std::tuple<KmerType, genomes_and_frequencies>(type, genome_frequencies);
+    };
+
+    /**
+     * @brief Classifies kmers into core, accessory or unique, depending on their occurrences.
+     * @param kmer_counts vector containing kmers-frequencies for each genome.
+     * @return tuple of kmertype, and pair of genome_idx and associated frequencies.
+     */
     std::tuple<KmerType, std::vector<std::pair<int, size_t>>> classify_kmers_size(std::vector<size_t> kmer_counts) {
         KmerType type;
         std::vector<std::pair<int, size_t>> genome_frequencies({});
@@ -463,8 +507,40 @@ public:
      */
     KmerIDCollector& collect_node_ids(KmerIDCollector& local_id_collector,
                               node_index_kmer current_node_id,
-                              std::vector<int> counts_per_genomes,
-                              std::tuple<KmerType, genomes_and_frequencies> classified_kmers) {
+                              std::vector<int>& counts_per_genomes,
+                              std::tuple<KmerType, genomes_and_frequencies>& classified_kmers) {
+        KmerType type = std::get<0>(classified_kmers);
+        if (type == KmerType::CORE) {
+            local_id_collector.core_ids.push_back(current_node_id);
+        }
+        if (type == KmerType::ACCESSORY) {
+            auto gen_and_freqs { std::get<1>(classified_kmers) };
+            size_t idx { gen_and_freqs.size() };
+            local_id_collector.accessory_ids[idx - 2].push_back(current_node_id);
+        }
+        if (type == KmerType::UNIQUE) {
+            auto gen_idx = static_cast<size_t>(std::get<1>(classified_kmers)[0].first);
+            //auto non_null = [](auto& val) { return val > 0; };
+
+            // auto idx_iter { std::find_if(counts_per_genomes.begin(),
+            //                              counts_per_genomes.end(), non_null) };
+            //auto unique_genome_idx { std::distance(counts_per_genomes.begin(), idx_iter) };
+            local_id_collector.unique_ids[gen_idx].push_back(current_node_id);
+        }
+        return local_id_collector;
+    }
+
+    /**
+     * @brief Collects Kmer-IDs for different classifications
+     * @param local_id_collector Collector-object, holds vectors of IDs
+     * @param current_node_id ID of currently iterated upon node
+     * @param counts_per_genomes
+     * @param classified_kmers
+     * @return
+     */
+    KmerIDCollector& collect_node_ids(KmerIDCollector& local_id_collector,
+                              node_index_kmer current_node_id,
+                              std::tuple<KmerType, genomes_and_frequencies>& classified_kmers) {
         KmerType type = std::get<0>(classified_kmers);
         if (type == KmerType::CORE) {
             local_id_collector.core_ids.push_back(current_node_id);
@@ -623,6 +699,55 @@ public:
     }
 
         return total_kmer_matrix; //TODO: This return-type is redundant, since it is an instance anyways.
+    }
+
+
+    /**
+    Creates kmer-matrices, both including total counts and distinct counts (adds only one instead of frequency).
+    Stores those in instance variables:
+    total_kmer_matrix, distinct_kmer_matrix
+     */
+    void classify_kmers_with_unitigs(std::vector<size_t>& counts_per_genome, int unitig_length, unsigned long long current) {
+
+        //
+        //
+        // auto local_total_kmer_matrix = std::vector<std::vector<int>>(3, std::vector<int>(this->genome_number, 0));
+        // auto local_distinct_kmer_matrix = std::vector<std::vector<int>>(3, std::vector<int>(this->genome_number, 0));
+        //
+        // auto local_distinct_shared = std::vector<std::vector<int>>(this->genome_number,std::vector<int>(this->genome_number, 0));
+        // auto local_distinct_total = std::vector<std::vector<int>>(this->genome_number,std::vector<int>(this->genome_number, 0));
+        //
+        // auto local_all_shared_matrix = std::vector<std::vector<int>>(this->genome_number,std::vector<int>(this->genome_number, 0));
+        // auto local_all_total_matrix = std::vector<std::vector<int>>(this->genome_number,std::vector<int>(this->genome_number, 0));
+        //
+        // auto local_id_collector = *KmerIDCollector::initialize_kmer_collector(this->genome_number);;
+
+
+            //TODO: Change the limit to the size of the unitigs, add an array with the kmers and the size of the unitigs to all.
+        //#pragma omp for schedule(static, 3)
+
+            using node_index = mtg::graph::SequenceGraph::node_index;
+
+            ;
+            std::vector<node_index> cv{current};
+
+            auto classified_kmers = this->classify_kmers(counts_per_genome);
+
+
+            this->id_collector = collect_node_ids(this->get_id_collector(), current,
+                                              classified_kmers);
+
+            genomes_and_frequencies genome_frequencies = std::move(std::get<1>(classified_kmers));
+            KmerType type = std::get<0>(classified_kmers);
+
+            // TODO: FIll distinct counts as well.
+            fill_kmer_matrix_parallel_unitigs(type, genome_frequencies,
+                this->total_kmer_matrix,
+                this->distinct_kmer_matrix,
+                this->distinct_shared,
+                this->distinct_total,
+                this->all_shared_matrix,
+                this->all_total_matrix, unitig_length);
     }
 
 
@@ -946,7 +1071,7 @@ public:
      * @param all_shared_matrix Matrix in dimensions [genomes][genomes], summing lower total (lower of each pair) kmers between pairs of genomes.
      * @param all_total_matrix Matrix in dimensions [genomes][genomes], summing higher total  (lower of each pair) kmers between pairs of genomes.
      */
-    void fill_kmer_matrix_parallel_unitigs(KmerType type, genomes_and_frequencies genome_frequencies,
+    void fill_kmer_matrix_parallel_unitigs(KmerType type, genomes_and_frequencies& genome_frequencies,
         std::vector<std::vector<int>>& total_kmer_matrix,
         std::vector<std::vector<int>>& distinct_kmer_matrix,
         std::vector<std::vector<int>>& distinct_shared,
@@ -1211,6 +1336,57 @@ public:
         return type;
     };
 
+    KmerType presence_absence_classification_single_kmer(const kmer_frequencies& frequencies, size_t kmer_idx, boost::dynamic_bitset<>& bs, int bit_offset, std::map<std::string, int> gen_to_idx_map) {
+        //auto frequencies = this->get_kmer_frequencies(nodes);
+
+        int number_of_occuring_genomes{0};
+        for (size_t i = 0; i < frequencies.size(); i++) {
+            assert(i >= 0);
+            //std::cout << "Acquiting genome name!" << std::endl;
+            auto& genome_name = std::get<0>(frequencies[i]);
+            //std::cout << "Acquiting genome Number!" << std::endl;
+
+            auto genome_no{gen_to_idx_map[genome_name]};
+            //std::cout << "Acquired! Genome Number!" << std::endl;
+
+            // auto substrings = split(genome_name, '/');
+            // size_t ss_size = substrings.size();
+            // auto genome_no  = std::stoi({split(substrings[ss_size-1], '_')[0]});
+
+
+            if (genome_no == -1 && genome_name.data())
+                throw std::invalid_argument("Invalid genome number");
+            auto genome_count = std::get<2>(frequencies[i])[kmer_idx];
+            //auto genome_count = 1;
+            if (genome_count > 0) {
+                bs.flip(bit_offset*get_num_genomes() + genome_no);
+                number_of_occuring_genomes =  genome_count;
+                // } else {
+                //     std::cout << genome_no << " NOT FOUND!" << std::endl;
+                //     std::cout << "COUNT IS ZERO BASTARD!" << std::endl;
+                // }
+            }
+        }
+
+        KmerType type;
+        if (number_of_occuring_genomes == unique_threshold) {
+            //std::cout << "Working" << std::endl;
+            type = KmerType::UNIQUE;
+        }
+        else if (number_of_occuring_genomes == core_threshold) {
+            //std::cout << "Not unique" << std::endl;
+            type = KmerType::CORE;
+        }
+        else  if (number_of_occuring_genomes > 0) {
+            type = KmerType::ACCESSORY;
+        } else {
+            type = KmerType::NOT_PRESENT;
+        }
+
+        //return std::make_tuple<boost::dynamic_bitset<unsigned int>, KmerType>(std::move(bitvector), std::move(type));
+        return type;
+    };
+
 
     KmerType presence_absence_classification_kmer(boost::dynamic_bitset<>& bs, std::vector<node_index_kmer>& nodes, int bitvector_offset) {
 
@@ -1321,8 +1497,8 @@ public:
     std::vector<std::vector<int>> get_all_shared_matrix();
     std::vector<std::vector<int>> get_distinct_total_matrix();
     std::vector<std::vector<int>> get_distinct_shared_matrix();
-    KmerIDCollector get_id_collector();
-    std::vector<unsigned long long> get_core_ids();
+    KmerIDCollector& get_id_collector();
+    //std::vector<unsigned long long> get_core_ids();
     long get_total_number_kmers() const {
         return static_cast<long>(this->total_node_count);
     }

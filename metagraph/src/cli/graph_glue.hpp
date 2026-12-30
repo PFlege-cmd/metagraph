@@ -4,6 +4,7 @@
 
 #ifndef GRAPH_GLUE_H
 #define GRAPH_GLUE_H
+#include "DeBruijnGraphWrapper.h"
 #include "cli_caller.hpp"
 #include "graph/representation/succinct/dbg_succinct.hpp"
 #include "graph/annotated_dbg.hpp"
@@ -18,6 +19,7 @@ class graph_glue {
     ~graph_glue();
     //struct HitsPerSequence;
     shared_ptr<AnnotatedDBG> load_dbg();
+    DeBruijnGraphWrapper load_dbg_count_wrapper(std::string database_path);
     static string extract_child_from_build_dir(const std::string& endpoint);
     static string extract_child_from_current_dir(const std::string& endpoint,
                                                  const std::string& database_path);

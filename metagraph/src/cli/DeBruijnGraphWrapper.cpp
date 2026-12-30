@@ -4,10 +4,12 @@
 
 #include "DeBruijnGraphWrapper.h"
 
+#include <utility>
+
 #include "kmer/kmer.hpp"
 
 DeBruijnGraphWrapper::DeBruijnGraphWrapper(mtg::graph::AnnotatedDBG &graph) : GraphWrapper(&graph) {}
-
+DeBruijnGraphWrapper::DeBruijnGraphWrapper(mtg::graph::AnnotatedDBG &graph, std::shared_ptr<mtg::graph::DeBruijnGraph> graph_ptr) : GraphWrapper(&graph), graph_ptr(std::move(graph_ptr)) {}
 DeBruijnGraphWrapper::~DeBruijnGraphWrapper() {
  }
 
@@ -357,6 +359,31 @@ GraphWrapper::kmer_frequencies DeBruijnGraphWrapper::get_kmer_frequencies(std::s
 
     return triple;
 }
+
+// GraphWrapper::kmer_frequencies DeBruijnGraphWrapper::get_kmer_frequencies(std::string_view kmers) {
+//     // constexpr unsigned long long num_top_labels = 4294967295;
+//     // constexpr double discovery_fraction = 0.00000001;
+//     // constexpr double presence_fraction = 0.0;
+//
+//     auto temp_vec{this->get_kmer_coordinates(kmers)};
+//
+//     kmer_frequencies triple{};
+//
+//     for (size_t i = 0; i < temp_vec.size(); ++i) {
+//         std::vector<size_t> sizes{};
+//         auto gen_vec{std::get<2>(temp_vec[i])};
+//         for (size_t j = 0; j < gen_vec.size(); ++j) {
+//             sizes.push_back(gen_vec[j].size());
+//         }
+//
+//         triple.push_back(
+//         std::make_tuple<std::string, size_t, std::vector<size_t>>(
+//             std::move(std::get<0>(temp_vec[i])), std::move(std::get<1>(temp_vec[i])),std::move(sizes))
+//         );
+//     }
+//
+//     return triple;
+// }
 
 int DeBruijnGraphWrapper::get_num_genomes() const {
     return this->get_graph()->get_annotator().num_labels(); // Labels are number of genomes
