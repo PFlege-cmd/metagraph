@@ -108,7 +108,7 @@ extern "C" {
      argv[9] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg";
      //argv[9] = (char*) arg_graph;
 
-     std::string data_path = std::string("/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/");
+     std::string data_path = std::string(database_path);
      graph_glue glue = graph_glue(0, NULL);
 
      //static std::shared_ptr<AnnotatedDBG> graph = glue.load_dbg(data_path);

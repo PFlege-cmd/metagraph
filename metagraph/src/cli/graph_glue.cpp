@@ -705,7 +705,7 @@ DeBruijnGraphWrapper graph_glue::load_dbg_count_wrapper(std::string database_pat
     std::cout << config->infbase << std::endl;
     std::cout << "FILE LOADING" << std::endl;
 
-    std::shared_ptr<DBGSuccinct> boss_graph = mtg::cli::load_critical_graph_from_file<DBGSuccinct>(config->infbase);
+    std::shared_ptr<DBGSuccinct> boss_graph = mtg::cli::load_critical_graph_from_file<DBGSuccinct>(filename_local);
     std::cout << "POINTER LOADING" << std::endl;
     std::shared_ptr<DeBruijnGraph> dbg = mtg::cli::load_critical_dbg(filename_local);
     static std::shared_ptr<AnnotatedDBG> anno_graph = mtg::cli::initialize_annotated_dbg(dbg, *config);
