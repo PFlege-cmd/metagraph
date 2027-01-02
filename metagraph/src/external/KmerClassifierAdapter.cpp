@@ -196,8 +196,8 @@ NativeStructures::KmerMatrix* classify_kmers_genome_unitigs(char * database_path
     argv[9] = (char*)"/Users/patrick_flege/git/patrick-pan-tools/yeast_10_DB/main_graph_primary.dbg";
     //auto config = std::make_unique<mtg::cli::Config>(argc, argv);
 
-    size_t capacity_init{100000000000};
-    std::vector<int> unitig_lengths(capacity_init, 0);
+    //size_t capacity_init{100000000000};
+    std::vector<int> unitig_lengths{};
     std::vector<std::vector<size_t>> kmer_counts;
     //unitigs::extract_corrected_kmers_and_lengths_unitig(config.get(), wrapper, kmerClassifier, unitig_lengths,kmer_counts);
     set_num_threads(50);

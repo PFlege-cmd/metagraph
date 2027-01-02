@@ -280,7 +280,7 @@ inline std::vector<std::vector<size_t>>& classify_kmers(
                     unit.length = 0;
 
                 }
-                if (node_index%2000000 == 0) {
+                if (node_index%200000 == 0) {
                    std::cout << "Current node_index: " << node_index << std::endl;
                }
                 num_unitigs += 1;
@@ -361,7 +361,7 @@ inline int extract_presence_absence_unitigs_better(
                     unitig_lengths.emplace_back(contig.size() - k_size  + 1);
                     bit_offset++;
                 }
-                if (bit_offset%2000000 == 0) {
+                if (bit_offset%200000 == 0) {
                     std::cout << "Current bitoffset: " << bit_offset << std::endl;
                 }
             }
