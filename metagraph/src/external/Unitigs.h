@@ -280,6 +280,9 @@ inline std::vector<std::vector<size_t>>& classify_kmers(
                     unit.length = 0;
 
                 }
+                if (node_index%2000000 == 0) {
+                   std::cout << "Current node_index: " << node_index << std::endl;
+               }
                 num_unitigs += 1;
             }
         }, get_num_threads());
@@ -357,6 +360,9 @@ inline int extract_presence_absence_unitigs_better(
                     kmer_types.emplace_back(type);
                     unitig_lengths.emplace_back(contig.size() - k_size  + 1);
                     bit_offset++;
+                }
+                if (bit_offset%2000000 == 0) {
+                    std::cout << "Current bitoffset: " << bit_offset << std::endl;
                 }
             }
 

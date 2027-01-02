@@ -126,7 +126,7 @@ extern "C" {
 
      //auto config = std::make_unique<mtg::cli::Config>(argc, argv);
 
-     set_num_threads(12);
+     set_num_threads(50);
 
      std::map<std::string, int> genome_to_idx_map{};
 
